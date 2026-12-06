@@ -83,23 +83,83 @@ export function formatQty(v) {
   return String(Math.round(v * 100) / 100).replace('.', ',');
 }
 
-// devolve HTML do ingrediente com as quantidades multiplicadas (destacadas)
-// quantidades sempre em negrito (com a unidade colada: "85g", "100 ml");
-// texto entre parênteses fica mais discreto
-const UNIT = /^\s?(?:kg|g|mg|ml|l|cl|oz|lb)\b/i;
-export function scaleText(text, k) {
-  let out = '', last = 0;
-  for (const m of text.matchAll(QTY)) {
+// Quantidades de um texto, já multiplicadas pela porção (k).
+// Ingredientes: todo número é quantidade ("3 ovos", "200g", "1 1/2 xícara").
+// Modo de preparo (steps: true): só número seguido de medida ("100ml de leite", "2 xícaras",
+// "os 3 ovos", "2 a 3 colheres") — tempo, temperatura e tamanho de forma ficam como estão.
+const UNIT = /^\s?(?:kg|g|mg|ml|l|cl|oz|lb)(?![\p{L}\d])/iu;
+const MEASURE = new RegExp('^\\s?(?:' + [
+  'kg', 'g', 'mg', 'ml', 'l', 'cl', 'oz', 'lb', 'gramas?', 'quilos?', 'litros?', 'mililitros?',
+  'x[íi]c(?:aras?|\\.)?', 'colher(?:es|zinhas?)?', 'col\\.', 'cs', 'cc', 'copos?', 'canecas?', 'latas?', 'caixas?', 'caixinhas?',
+  'pacotes?', 'potes?', 'tabletes?', 'barras?', 'ovos?', 'gemas?', 'claras?', 'dentes?', 'pitadas?', 'fatias?',
+  'unidades?', 'punhados?', 'ramos?', 'folhas?', 'cups?', 'tbsp', 'tsp', 'cubos?', 'saquinhos?', 'envelopes?', 'sach[êe]s?',
+].join('|') + ')(?![\\p{L}\\d])', 'iu');
+const RANGE = /^\s*(?:a|-|–|ou)\s*/i;
+
+// "2 xícaras" pela metade → "1 xícara"; "1 colher" em dobro → "2 colheres"
+const SHORT_UNIT = /^(?:kg|g|mg|ml|l|cl|oz|lb|cs|cc|tbsp|tsp|cups?)$/i;
+function agree(unit, v) {
+  const m = unit.match(/^(\s?)(\p{L}+)$/u);
+  if (!m || SHORT_UNIT.test(m[2])) return unit;
+  let w = m[2];
+  const plural = /s$/i.test(w);
+  if (v < 2 && plural) w = /res$/i.test(w) ? w.slice(0, -2) : w.slice(0, -1);
+  else if (v >= 2 && !plural) w += /r$/i.test(w) ? 'es' : 's';
+  return m[1] + w;
+}
+
+function quantities(text, k = 1, { steps = false } = {}) {
+  const found = [];
+  const all = [...text.matchAll(QTY)];
+  all.forEach((m, i) => {
     const v = parseQty(m[0]);
-    if (!Number.isFinite(v)) continue;
-    const unit = text.slice(m.index + m[0].length).match(UNIT)?.[0] || '';
-    out += esc(text.slice(last, m.index));
-    out += `<b class="qty${k !== 1 ? ' qty--scaled' : ''}">${k === 1 ? esc(m[0]) : formatQty(v * k)}${esc(unit)}</b>`;
-    last = m.index + m[0].length + unit.length;
+    if (!Number.isFinite(v)) return;
+    const end = m.index + m[0].length;
+    const after = text.slice(end);
+    let unit = (steps ? after.match(MEASURE) : after.match(UNIT))?.[0] || '';
+    if (steps && !unit) {
+      // "2 a 3 colheres": o primeiro número da faixa também é medida
+      const next = all[i + 1];
+      const gap = next && text.slice(end, next.index);
+      if (!gap || !RANGE.test(gap) || gap.replace(RANGE, '') !== '' ||
+          !MEASURE.test(text.slice(next.index + next[0].length))) return;
+    }
+    const nv = parseQty(formatQty(v * k));
+    const shown = k === 1 ? unit : agree(unit, nv);
+    found.push({ index: m.index, end: end + unit.length, t: (k === 1 ? m[0] : formatQty(v * k)) + shown });
+    // ingrediente: a medida por extenso fica fora do negrito, mas acompanha o plural ("1 xícara")
+    const word = !steps && !unit && k !== 1 && after.match(MEASURE)?.[0];
+    if (word && agree(word, nv) !== word) found.push({ index: end, end: end + word.length, t: agree(word, nv), plain: true });
+  });
+  return found;
+}
+
+// devolve HTML com as quantidades multiplicadas, sempre em negrito
+// (com a unidade colada: "85g", "100 ml"); texto entre parênteses fica mais discreto
+export function scaleText(text, k, opts) {
+  let out = '', last = 0;
+  for (const q of quantities(text, k, opts)) {
+    out += esc(text.slice(last, q.index));
+    out += q.plain ? esc(q.t) : `<b class="qty${k !== 1 ? ' qty--scaled' : ''}">${esc(q.t)}</b>`;
+    last = q.end;
   }
   out += esc(text.slice(last));
   return out.replace(/\(([^()]*)\)/g, '<span class="aside">($1)</span>');
 }
+
+// passo do modo de preparo: mesmas regras, mas só para números que são medidas
+export const scaleStep = (text, k) => scaleText(text, k, { steps: true });
+
+// "½ da receita", "2× a receita"
+export const portionLabel = (k) => k < 1
+  ? `${PORTIONS.find((p) => Math.abs(p.v - k) < 1e-9)?.label || formatQty(k)} da receita`
+  : `${formatQty(k)}× a receita`;
+
+// aviso no fim do passo quando alguma medida dele foi recalculada pela porção ('' se nada mudou)
+export const stepNote = (text, k) =>
+  k !== 1 && quantities(text, k, { steps: true }).length
+    ? `Atenção: quantidade ajustada para ${portionLabel(k)}. Confira antes de usar.`
+    : '';
 
 /* ---------- nome da saudação ("Hi, …") ---------- */
 export const NAME_MAX = 12; // limite para não quebrar o título
@@ -126,17 +186,14 @@ export const TONE_COLORS = [
 
 // ingrediente em pedaços para desenhar: quantidade em negrito (b) e parênteses discretos (a)
 // "2 xícaras (240ml)" com ½ → [{t:'1',b:true},{t:' xícaras '},{t:'(',a:true},{t:'120ml',b:true,a:true},{t:')',a:true}]
-export function qtySegments(text, k = 1) {
+export function qtySegments(text, k = 1, opts) {
   const out = [];
   let last = 0;
   const pushPlain = (s) => { if (s) out.push({ t: s }); };
-  for (const m of text.matchAll(QTY)) {
-    const v = parseQty(m[0]);
-    if (!Number.isFinite(v)) continue;
-    const unit = text.slice(m.index + m[0].length).match(UNIT)?.[0] || '';
-    pushPlain(text.slice(last, m.index));
-    out.push({ t: (k === 1 ? m[0] : formatQty(v * k)) + unit, b: true });
-    last = m.index + m[0].length + unit.length;
+  for (const q of quantities(text, k, opts)) {
+    pushPlain(text.slice(last, q.index));
+    if (q.plain) pushPlain(q.t); else out.push({ t: q.t, b: true });
+    last = q.end;
   }
   pushPlain(text.slice(last));
   // marca o que está entre parênteses (quebrando os pedaços nos parênteses)

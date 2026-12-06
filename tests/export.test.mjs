@@ -15,7 +15,12 @@ describe('qtySegments', () => {
   });
   test('parênteses ficam discretos, mesmo com número dentro', () => {
     assert.deepEqual(qtySegments('2 xícaras (240ml) de leite', 0.5), [
-      { t: '1', b: true }, { t: ' xícaras ' }, { t: '(', a: true }, { t: '120ml', b: true, a: true }, { t: ')', a: true }, { t: ' de leite' },
+      { t: '1', b: true }, { t: ' xícara ' }, { t: '(', a: true }, { t: '120ml', b: true, a: true }, { t: ')', a: true }, { t: ' de leite' },
+    ]);
+  });
+  test('modo de preparo: só medidas viram negrito', () => {
+    assert.deepEqual(qtySegments('Despeje 100ml de leite e asse por 40 min', 0.5, { steps: true }), [
+      { t: 'Despeje ' }, { t: '50ml', b: true }, { t: ' de leite e asse por 40 min' },
     ]);
   });
   test('sem número: um pedaço só', () => {

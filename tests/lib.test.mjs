@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   esc, norm, byName, hash, hue, toneFor, linkifyText,
   isSection, sectionName, countItems, madeCount, avgStars,
-  PORTIONS, parseQty, formatQty, scaleText,
+  PORTIONS, parseQty, formatQty, scaleText, scaleStep, stepNote, portionLabel,
   NAME_MAX, cleanName, nameSize, filterRecipes,
 } from '../public/lib.js';
 
@@ -126,7 +126,8 @@ describe('scaleText (porções)', () => {
     assert.equal(scaleText('200g de farinha', 1), '<b class="qty">200g</b> de farinha');
   });
   test('½ divide as quantidades', () => {
-    assert.equal(scaleText('2 xícaras de leite', 0.5), '<b class="qty qty--scaled">1</b> xícaras de leite');
+    assert.equal(scaleText('2 xícaras de leite', 0.5), '<b class="qty qty--scaled">1</b> xícara de leite');
+    assert.equal(scaleText('1 colher de manteiga', 3), '<b class="qty qty--scaled">3</b> colheres de manteiga');
     assert.equal(scaleText('1 1/2 xícara de açúcar', 0.5), '<b class="qty qty--scaled">¾</b> xícara de açúcar');
   });
   test('2× dobra e mantém a unidade colada', () => {
@@ -147,6 +148,51 @@ describe('scaleText (porções)', () => {
   test('todas as porções do botão funcionam', () => {
     assert.deepEqual(PORTIONS.map((p) => p.label), ['¼', '⅓', '½', '1×', '2×', '3×']);
     for (const p of PORTIONS) assert.match(scaleText('6 ovos', p.v), /<b class="qty/);
+  });
+});
+
+describe('scaleStep (quantidades no modo de preparo)', () => {
+  const b = (t) => `<b class="qty qty--scaled">${t}</b>`;
+  test('medida no texto do passo acompanha a porção e fica em negrito', () => {
+    assert.equal(scaleStep('Agora despeje 100ml de leite.', 0.5), `Agora despeje ${b('50ml')} de leite.`);
+    assert.equal(scaleStep('Junte 200 g de chocolate', 2), `Junte ${b('400 g')} de chocolate`);
+  });
+  test('1× também deixa a medida em negrito', () => {
+    assert.equal(scaleStep('Despeje 100 ml de leite', 1), 'Despeje <b class="qty">100 ml</b> de leite');
+  });
+  test('tempo, temperatura e tamanho de forma não mudam', () => {
+    const t = 'Asse a 180 °C por 40 min numa forma de 20 cm e deixe 1 hora na geladeira.';
+    assert.equal(scaleStep(t, 0.5), t);
+    assert.equal(scaleStep('Bata por 5 minutos', 3), 'Bata por 5 minutos');
+  });
+  test('medidas por extenso, com o plural certo', () => {
+    assert.equal(scaleStep('Bata 2 xícaras de açúcar', 0.5), `Bata ${b('1 xícara')} de açúcar`);
+    assert.equal(scaleStep('Use 1 colher de manteiga', 2), `Use ${b('2 colheres')} de manteiga`);
+    assert.equal(scaleStep('Coloque 1 lata de leite condensado', 0.5), `Coloque ${b('½ lata')} de leite condensado`);
+    assert.equal(scaleStep('Adicione os 4 ovos', 0.5), `Adicione os ${b('2 ovos')}`);
+  });
+  test('faixa "2 a 3 colheres": os dois números mudam', () => {
+    assert.equal(scaleStep('Adicione 2 a 3 colheres de óleo', 2), `Adicione ${b('4')} a ${b('6 colheres')} de óleo`);
+  });
+  test('número de passo e palavras parecidas não contam', () => {
+    assert.equal(scaleStep('1. Misture tudo', 2), '1. Misture tudo');
+    assert.equal(scaleStep('Separe 2 gaveteiros', 2), 'Separe 2 gaveteiros'); // "g" sozinho é grama, "gaveteiros" não
+  });
+  test('escapa o texto', () => {
+    assert.equal(scaleStep('<b>mexa</b>', 2), '&lt;b&gt;mexa&lt;/b&gt;');
+  });
+});
+
+describe('aviso de medida ajustada no passo', () => {
+  test('aparece só quando o passo tem medida e a porção não é 1×', () => {
+    assert.equal(stepNote('Despeje 100ml de leite', 0.5), 'Atenção: quantidade ajustada para ½ da receita. Confira antes de usar.');
+    assert.equal(stepNote('Despeje 100ml de leite', 2), 'Atenção: quantidade ajustada para 2× a receita. Confira antes de usar.');
+    assert.equal(stepNote('Despeje 100ml de leite', 1), '');
+    assert.equal(stepNote('Asse por 40 min a 180 °C', 0.5), '');
+  });
+  test('nome de cada porção', () => {
+    assert.deepEqual(PORTIONS.map((p) => portionLabel(p.v)),
+      ['¼ da receita', '⅓ da receita', '½ da receita', '1× a receita', '2× a receita', '3× a receita']);
   });
 });
 

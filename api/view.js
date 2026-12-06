@@ -3,7 +3,7 @@
 // GET /api/view?t=<link>&photo=1 devolve a foto (usada na página e na prévia do WhatsApp).
 import { send, verifyShare, readRecipe, siteOrigin } from './_lib.js';
 import {
-  esc, hue, isSection, sectionName, countItems, scaleText, linkifyText, HEADER_COLORS, TONE_COLORS,
+  esc, hue, isSection, sectionName, countItems, scaleText, scaleStep, linkifyText, HEADER_COLORS, TONE_COLORS,
 } from '../public/lib.js';
 
 const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/></svg>';
@@ -114,7 +114,7 @@ export function renderRecipePage(r, { colors, photoUrl, pageUrl }) {
       if (isSection(t)) { if (open) html += '</ol>'; html += `<p class="sec">${esc(sectionName(t))}</p>`; open = false; continue; }
       if (!open) { html += `<ol class="steps" style="counter-reset: s ${n}">`; open = true; }
       n++;
-      html += `<li>${esc(t)}</li>`;
+      html += `<li>${scaleStep(t, 1)}</li>`;
     }
     return open ? html + '</ol>' : html;
   };

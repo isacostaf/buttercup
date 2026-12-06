@@ -1,7 +1,7 @@
 import { db, auth, cloud, requestPersistence } from './db.js';
 import {
   esc, hash, hue, toneFor, linkifyText, SECTION, isSection, sectionName, countItems,
-  madeCount, avgStars, PORTIONS, scaleText, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
+  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
 } from './lib.js';
 
 const $app = document.getElementById('app');
@@ -359,7 +359,7 @@ function renderDetail(id) {
           <div class="portions__opts" role="group" aria-label="Quanto da receita">
             ${PORTIONS.map((p) => `<button class="portion ${Math.abs(p.v - k) < 1e-9 ? 'is-active' : ''}" data-portion="${p.v}" aria-pressed="${Math.abs(p.v - k) < 1e-9}">${p.label}</button>`).join('')}
           </div>
-          ${k !== 1 ? `<p class="portions__note">Quantidades ajustadas para <strong>${k < 1 ? PORTIONS.find((p) => Math.abs(p.v - k) < 1e-9).label + ' da receita' : k + '× a receita'}</strong>. Confira tempos e forma de assar.</p>` : ''}
+          ${k !== 1 ? `<p class="portions__note">Quantidades ajustadas para <strong>${portionLabel(k)}</strong>. Confira tempos e forma de assar.</p>` : ''}
         </div>
       ` : ''}
 
@@ -377,7 +377,7 @@ function renderDetail(id) {
         <ol class="items">
           ${r.steps.map((t, i) => isSection(t) ? `<li class="items__section">${esc(sectionName(t))}</li>` : `
             <li><button class="item item--step ${checks.step.has(i) ? 'is-done' : ''}" data-step="${i}" aria-pressed="${checks.step.has(i)}">
-              <span class="item__mark">${stepNum[i]}</span><span class="item__text">${esc(t)}</span>
+              <span class="item__mark">${stepNum[i]}</span><span class="item__text">${scaleStep(t, k)}${stepNote(t, k) ? `<em class="step-note">${stepNote(t, k)}</em>` : ''}</span>
             </button></li>`).join('')}
         </ol>` : ''}
 

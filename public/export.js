@@ -1,17 +1,17 @@
 // Salvar receita: desenha a receita numa folha bonita (canvas) e gera uma imagem ou um PDF.
 // A folha usa a cor escolhida para o topo, a foto, o nome em League Spartan, as labels coloridas,
 // quantidades em negrito e passos numerados.
-import { isSection, sectionName, countItems, qtySegments, TONE_COLORS, PORTIONS, buildPdf, slugify } from './lib.js';
+import { isSection, sectionName, countItems, qtySegments, stepNote, TONE_COLORS, PORTIONS, buildPdf, slugify } from './lib.js';
 
 const W = 1240;          // largura da folha (A4 a 150 dpi)
 const PAGE_H = 1754;     // altura de uma página A4
 const M = 104;           // margem
 const FOOT = 150;        // espaço do rodapé
 const MAX_AREA = 16_000_000; // limite de pixels de um canvas no iPhone
-const INK = '#23252B', SOFT = '#7C7F8A', FAINT = '#A9ABB3', LINE = '#ECECEF', BG = '#FFFFFF';
+const INK = '#23252B', SOFT = '#7C7F8A', NOTE = '#B4B6BD', FAINT = '#A9ABB3', LINE = '#ECECEF', BG = '#FFFFFF';
 const TITLE_FONT = '"League Spartan", Urbanist, sans-serif';
 const BODY_FONT = 'Urbanist, -apple-system, BlinkMacSystemFont, system-ui, sans-serif';
-const font = (weight, size, family = BODY_FONT) => `${weight} ${size}px ${family}`;
+const font = (weight, size, family = BODY_FONT, italic = false) => `${italic ? 'italic ' : ''}${weight} ${size}px ${family}`;
 
 /* ---------- cores ---------- */
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -60,7 +60,7 @@ function wrap(ctx, segs, maxW, size, weight = 400, family = BODY_FONT) {
   for (const s of segs) {
     for (const part of s.t.split(/(\s+)/)) if (part) tokens.push({ ...s, t: part, space: /^\s+$/.test(part) });
   }
-  const fontOf = (t) => font(t.b ? 700 : weight, size, family);
+  const fontOf = (t) => font(t.b ? 700 : t.i ? 400 : weight, size, family, t.i);
   const lines = [];
   let line = [], w = 0, pendingSpace = 0;
   const flush = () => { lines.push(line); line = []; w = 0; pendingSpace = 0; };
@@ -93,8 +93,8 @@ function drawLines(ctx, lines, x, y, size, lineH, { weight = 400, color = INK, s
   ctx.textBaseline = 'alphabetic';
   lines.forEach((line, i) => {
     for (const tok of line) {
-      ctx.font = font(tok.b ? 700 : weight, size);
-      ctx.fillStyle = tok.a ? soft : color;
+      ctx.font = font(tok.b ? 700 : tok.i ? 400 : weight, size, BODY_FONT, tok.i);
+      ctx.fillStyle = tok.i ? NOTE : tok.a ? soft : color;
       ctx.fillText(tok.t, x + tok.x, y + i * lineH + size * 0.92);
     }
   });
@@ -244,7 +244,8 @@ function blocks(ctx, r, o) {
     for (const t of r.steps) {
       if (isSection(t)) { out.push(subheading(sectionName(t))); continue; }
       const num = ++n;
-      const lines = wrap(ctx, [{ t }], CW - 84, 34);
+      const note = stepNote(t, o.k);
+      const lines = wrap(ctx, [...qtySegments(t, o.k, { steps: true }), ...(note ? [{ t: '\n' }, { t: note, i: true }] : [])], CW - 84, 34);
       out.push({
         h: Math.max(60, lines.length * 50) + 26,
         draw(ctx, y) {

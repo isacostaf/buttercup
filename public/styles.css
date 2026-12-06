@@ -1188,3 +1188,10 @@ body[data-page="welcome"] { padding-bottom: 0; }
 }
 .sheet__copy[hidden] { display: none; }
 .sheet__copy svg { width: 19px; height: 19px; }
+
+/* aviso no passo quando a porção mudou alguma medida dele */
+.step-note {
+  display: block; margin-top: 6px;
+  font-style: italic; font-weight: 400; font-size: .85em; line-height: 1.35;
+  color: var(--ink-faint);
+}

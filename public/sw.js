@@ -1,6 +1,6 @@
 // Service worker: permite abrir o app sem internet.
 // Estratégia "rede primeiro": online sempre pega a versão nova; offline usa o cache.
-const CACHE = 'buttercup-v27';
+const CACHE = 'buttercup-v30';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/lib.js', '/export.js', '/db.js', '/config.js', '/manifest.json',
   '/icon-180.png', '/icon-192.png', '/icon-512.png',
