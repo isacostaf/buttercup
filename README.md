@@ -49,6 +49,29 @@ vercel.json      publica a pasta public/
 5. **Project Settings → API**: copie a *Project URL* e a *anon public key* para `public/config.js`.
 6. Faça commit e push. No iPhone, abra o app e entre (ou crie sua conta) — só na primeira vez.
 
+### E-mails com o nome Buttercup
+
+Os e-mails de "confirmar conta" e "esqueci minha senha" saem do Supabase. Para eles virem com a cara e o nome do Buttercup:
+
+**Texto e visual** — Supabase → **Authentication → Emails → Templates**:
+
+| Modelo | Assunto | Corpo (aba *Source*) |
+|---|---|---|
+| **Confirm signup** | `Confirme sua conta no Buttercup` | conteúdo de `supabase/emails/confirmar-conta.html` |
+| **Reset password** | `Crie uma senha nova no Buttercup` | conteúdo de `supabase/emails/senha-nova.html` |
+
+**Remetente "Buttercup"** — o nome e o endereço de quem envia só mudam com um servidor de e-mail próprio (SMTP).
+O jeito mais simples é usar um Gmail só para o app:
+
+1. Crie um Gmail novo para o app (ex.: `buttercup.receitas@gmail.com`).
+2. Nessa conta: **Gerenciar sua Conta Google → Segurança** → ative a **Verificação em duas etapas** →
+   procure **Senhas de app** → crie uma chamada "Supabase" e copie a senha de 16 letras.
+3. Supabase → **Authentication → Emails → SMTP Settings** → **Enable custom SMTP**:
+   - Sender email: o Gmail novo · Sender name: `Buttercup`
+   - Host: `smtp.gmail.com` · Port: `465`
+   - Username: o Gmail novo · Password: a senha de app do passo 2
+4. Salve. Bônus: o e-mail padrão do Supabase só manda poucos e-mails por hora; com o Gmail o limite passa para centenas por dia.
+
 Cada conta só vê as próprias receitas (regra `own recipes` do `schema.sql`). Ao tocar em **Sair**,
 o app apaga deste aparelho as receitas e o nome da conta, para a próxima pessoa que entrar.
 
