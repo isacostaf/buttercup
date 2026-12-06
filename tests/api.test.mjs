@@ -100,13 +100,32 @@ describe('/api/share (Atalho do iPhone)', () => {
     mockFetch({
       [RECIPE_URL]: recipePage,
       'https://site.test/b.jpg': photo(),
-      [`${SUPABASE_URL}/auth/v1/admin/users?per_page=50`]: json({ users: [{ id: 'unica' }] }),
+      [`${SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1000`]: json({ users: [{ id: 'unica' }] }),
       [`${SUPABASE_URL}/rest/v1/recipes`]: (init) => { saved = init; return json([{}], 201); },
     });
     const res = await call(share, { text: RECIPE_URL, token: 'abc' });
     assert.equal(res.statusCode, 200);
     assert.equal(JSON.parse(saved.body).user_id, 'unica');
     assert.equal(saved.headers.Authorization, 'Bearer eyJ-chave-antiga'); // chave antiga vai nos dois
+  });
+
+  test('com várias contas: salva na mais antiga (a dona do app)', async () => {
+    process.env.BUTTERCUP_IMPORT_TOKEN = 'abc';
+    process.env.SUPABASE_SECRET_KEY = 'sb_secret_teste';
+    let saved;
+    mockFetch({
+      [RECIPE_URL]: recipePage,
+      'https://site.test/b.jpg': photo(),
+      [`${SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1000`]: json({ users: [
+        { id: 'amiga', created_at: '2026-12-01T00:00:00Z' },
+        { id: 'dona', created_at: '2026-01-10T00:00:00Z' },
+        { id: 'outra', created_at: '2026-06-01T00:00:00Z' },
+      ] }),
+      [`${SUPABASE_URL}/rest/v1/recipes`]: (init) => { saved = JSON.parse(init.body); return json([{}], 201); },
+    });
+    const res = await call(share, { text: RECIPE_URL, token: 'abc' });
+    assert.equal(res.statusCode, 200);
+    assert.equal(saved.user_id, 'dona');
   });
 
   test('erro do Supabase aparece na mensagem', async () => {

@@ -425,13 +425,14 @@ function adminHeaders() {
     : { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
 }
 
-async function ownerId() {
+// dona do Atalho: BUTTERCUP_USER_ID, ou a conta mais antiga (a primeira criada no app)
+export async function ownerId() {
   if (process.env.BUTTERCUP_USER_ID) return process.env.BUTTERCUP_USER_ID;
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?per_page=50`, { headers: adminHeaders() });
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/admin/users?page=1&per_page=1000`, { headers: adminHeaders() });
   if (!res.ok) throw new Error(`Não consegui ler os usuários (${res.status})`);
   const { users = [] } = await res.json();
-  if (users.length !== 1) throw new Error('Há mais de um usuário: defina BUTTERCUP_USER_ID na Vercel');
-  return users[0].id;
+  if (!users.length) throw new Error('Nenhuma conta criada no app ainda');
+  return users.reduce((a, b) => (Date.parse(b.created_at) < Date.parse(a.created_at) ? b : a)).id;
 }
 
 export async function insertRecipe(recipe, photoDataUrl) {

@@ -266,3 +266,30 @@ export const HEADER_COLORS = {
   caramelo: { name: 'Caramelo', c: ['#B48D69', '#C3A182', '#D5BBA2', '#CBA889', '#DCC5AF'] },
   grafite:  { name: 'Grafite',  c: ['#7B8291', '#9399A6', '#B2B7C1', '#A1A7B3', '#BFC3CB'] },
 };
+
+/* ---------- conta (entrar / criar conta) ---------- */
+export const PASSWORD_MIN = 6;
+export const validEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || '').trim());
+
+// mensagens do Supabase em português
+export function authError(ex) {
+  const m = ex?.message || '';
+  if (/invalid login|invalid credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+  if (/email not confirmed/i.test(m)) return 'Confirme seu e-mail primeiro: abra o link que enviamos.';
+  if (/already registered|already exists/i.test(m)) return 'Já existe uma conta com esse e-mail. Toque em Entrar.';
+  if (/signups? not allowed|signup is disabled/i.test(m)) return 'Novos cadastros estão desligados no momento.';
+  if (/same.*password|different from the old/i.test(m)) return 'A senha nova precisa ser diferente da antiga.';
+  if (/password.*(at least|characters)|weak/i.test(m)) return `A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`;
+  if (/rate limit|too many|security purposes/i.test(m)) return 'Muitas tentativas. Espere um minuto e tente de novo.';
+  if (/invalid.*email|email.*invalid/i.test(m)) return 'Esse e-mail não parece certo.';
+  return 'Não consegui agora. Verifique a internet e tente de novo.';
+}
+
+// link do e-mail do Supabase: "#access_token=…&refresh_token=…&type=recovery" ou "#error=…&error_code=otp_expired"
+// devolve { access_token, refresh_token, type } | { error } | null
+export function parseEmailLink(hash) {
+  const p = new URLSearchParams(String(hash || '').replace(/^#\/?/, ''));
+  if (p.get('error_code') || p.get('error')) return { error: p.get('error_code') || p.get('error') };
+  if (!p.get('access_token') || !p.get('refresh_token')) return null;
+  return { access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), type: p.get('type') || 'signup' };
+}

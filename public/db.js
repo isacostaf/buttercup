@@ -3,6 +3,7 @@
 //   do aparelho vira um cache (abre rápido e funciona para leitura sem internet).
 // - Sem configuração: tudo fica só no aparelho, como antes.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+import { parseEmailLink } from './lib.js';
 
 export const cloud = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
@@ -112,6 +113,36 @@ export const auth = {
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) throw error;
   },
+  // cria a conta. Devolve { confirm: true } se o Supabase pedir para confirmar o e-mail antes.
+  async signUp(email, password) {
+    const sb = await client();
+    const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + '/' } });
+    if (error) throw error;
+    // e-mail já cadastrado (com confirmação ligada o Supabase não dá erro, devolve usuário sem identidades)
+    if (data.user && !data.user.identities?.length) throw new Error('User already registered');
+    return { confirm: !data.session };
+  },
+  // manda o e-mail com o link para criar uma senha nova
+  async resetPassword(email) {
+    const sb = await client();
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + '/' });
+    if (error) throw error;
+  },
+  async updatePassword(password) {
+    const sb = await client();
+    const { error } = await sb.auth.updateUser({ password });
+    if (error) throw error;
+  },
+  // volta de um link do e-mail (confirmação de conta ou senha nova): #access_token=…&type=…
+  // devolve o tipo ('signup', 'recovery'…), { error } se o link venceu, ou null se não é link do e-mail
+  async fromEmailLink(hash) {
+    const link = parseEmailLink(hash);
+    if (!link || link.error || !cloud) return link?.error ? link : null;
+    const sb = await client();
+    const { error } = await sb.auth.setSession({ access_token: link.access_token, refresh_token: link.refresh_token });
+    if (error) return { error: error.message };
+    return { type: link.type };
+  },
   // token da sessão, para chamar as rotas /api protegidas
   async token() {
     if (!cloud) return '';
@@ -126,9 +157,12 @@ export const auth = {
     const { error } = await sb.auth.updateUser({ data: { name } });
     if (error) throw error;
   },
+  // sai e apaga deste aparelho o que era da conta (receitas em cache, nome), para a próxima pessoa
   async signOut() {
     const sb = await client();
     await sb.auth.signOut();
+    await local.replaceAll([]).catch(() => {});
+    try { ['buttercup-name'].forEach((k) => localStorage.removeItem(k)); } catch { /* ok */ }
   },
 };
 

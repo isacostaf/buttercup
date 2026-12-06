@@ -1195,3 +1195,21 @@ body[data-page="welcome"] { padding-bottom: 0; }
   font-style: italic; font-weight: 400; font-size: .85em; line-height: 1.35;
   color: var(--ink-faint);
 }
+
+/* ---------- conta: entrar / criar conta / esqueci a senha ---------- */
+body[data-page="login"] { padding-bottom: 0; }
+.login__tabs { width: 100%; max-width: 380px; margin: 14px 0 4px; }
+.login__tabs .seg__opt { min-height: 44px; font-size: 16px; }
+.login__sub { max-width: 340px; line-height: 1.4; text-wrap: balance; }
+.login__sub strong { color: var(--ink); word-break: break-all; }
+.login__notice {
+  width: 100%; max-width: 380px; margin: -8px 0 6px; padding: 12px 16px; border-radius: 16px;
+  background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.4;
+  box-shadow: 0 4px 18px rgba(20, 22, 30, .06);
+}
+.login__form .field__error { text-align: left; }
+.login__link {
+  margin-top: 6px; min-height: 44px; padding: 0 12px;
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--ink-soft);
+  text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px;
+}

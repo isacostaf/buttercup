@@ -40,12 +40,17 @@ vercel.json      publica a pasta public/
 
 1. Crie um projeto em supabase.com.
 2. **SQL Editor → New query**: cole o conteúdo de `supabase/schema.sql` e clique em **Run**.
-3. **Authentication → Users → Add user → Create new user**: seu e-mail e uma senha
-   (marque *Auto Confirm User*).
-4. **Authentication → Sign In / Providers**: desligue **Allow new users to sign up**
-   (assim só você consegue entrar).
+3. **Authentication → Sign In / Providers**: deixe **Allow new users to sign up** ligado
+   (assim qualquer pessoa cria a própria conta na tela de entrada, em **Criar conta**).
+   - Com **Confirm email** ligado, a pessoa recebe um link para ativar a conta antes de entrar.
+     Desligado, ela entra direto depois de criar a conta.
+4. **Authentication → URL Configuration**: em **Site URL** coloque o endereço do app
+   (ex.: `https://SEU-APP.vercel.app`). É para onde vão os links de "confirmar conta" e "esqueci minha senha".
 5. **Project Settings → API**: copie a *Project URL* e a *anon public key* para `public/config.js`.
-6. Faça commit e push. No iPhone, abra o app, entre com o e-mail e a senha — só na primeira vez.
+6. Faça commit e push. No iPhone, abra o app e entre (ou crie sua conta) — só na primeira vez.
+
+Cada conta só vê as próprias receitas (regra `own recipes` do `schema.sql`). Ao tocar em **Sair**,
+o app apaga deste aparelho as receitas e o nome da conta, para a próxima pessoa que entrar.
 
 Na primeira entrada, as receitas que já estavam no iPhone são enviadas para a nuvem automaticamente.
 
@@ -59,6 +64,8 @@ modo de preparo, rendimento, fonte e foto; você confere e salva.
 1. Na Vercel → projeto → **Settings → Environment Variables**, crie:
    - `BUTTERCUP_IMPORT_TOKEN` = o código que está em `.env.local` (ou qualquer senha longa)
    - `SUPABASE_SECRET_KEY` = Supabase → Project Settings → API Keys → **Secret key** (`sb_secret_…`)
+   - Opcional: `BUTTERCUP_USER_ID` = id da conta que recebe as receitas do Atalho.
+     Sem ela, o Atalho salva na conta mais antiga (a primeira criada).
 
    Depois: **Deployments → ⋯ → Redeploy**.
 2. No iPhone, app **Atalhos** → **+**:

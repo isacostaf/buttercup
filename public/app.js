@@ -1,7 +1,7 @@
 import { db, auth, cloud, requestPersistence } from './db.js';
 import {
   esc, hash, hue, toneFor, linkifyText, SECTION, isSection, sectionName, countItems,
-  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
+  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, PASSWORD_MIN, authError, validEmail, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
 } from './lib.js';
 
 const $app = document.getElementById('app');
@@ -1165,41 +1165,141 @@ function renderWelcome(done, editing = false) {
   };
 }
 
-function renderLogin() {
+/* ================================================================
+   CONTA: entrar, criar conta, esqueci a senha, senha nova
+   ================================================================ */
+// mode: 'in' (entrar), 'up' (criar conta), 'forgot' (esqueci a senha), 'sent' (confira o e-mail)
+function renderLogin(mode = 'in', { email = '', notice = '' } = {}) {
+  document.body.dataset.page = 'login';
+  const copy = {
+    in: { sub: 'Entre para ver suas receitas', btn: 'Entrar' },
+    up: { sub: 'Crie sua conta para guardar suas receitas', btn: 'Criar conta' },
+    forgot: { sub: 'Digite seu e-mail e enviamos um link para criar uma senha nova', btn: 'Enviar link' },
+  }[mode] || {};
   $app.innerHTML = `
     <div class="wrap login">
       <span class="circle-btn circle-btn--logo login__logo" style="${headerVars(getHeaderColor())}" aria-hidden="true">${ICON.asterisk}</span>
       <h1 class="page-title">Buttercup</h1>
-      <p class="login__sub">Entre para ver suas receitas</p>
+      ${mode === 'sent' ? `
+        <p class="login__sub">${notice}</p>
+        <div class="login__form">
+          <button class="btn-dark" type="button" data-mode="in">Voltar para entrar</button>
+        </div>` : `
+      ${mode !== 'forgot' ? `
+        <div class="seg login__tabs" role="tablist" aria-label="Entrar ou criar conta">
+          <button class="seg__opt ${mode === 'in' ? 'is-active' : ''}" data-mode="in" role="tab" aria-selected="${mode === 'in'}">Entrar</button>
+          <button class="seg__opt ${mode === 'up' ? 'is-active' : ''}" data-mode="up" role="tab" aria-selected="${mode === 'up'}">Criar conta</button>
+        </div>` : ''}
+      <p class="login__sub">${copy.sub}</p>
+      ${notice ? `<p class="login__notice">${notice}</p>` : ''}
       <form class="login__form" id="login" novalidate>
-        <input class="input" id="email" type="email" placeholder="E-mail" autocomplete="username" autocapitalize="off" inputmode="email" required>
-        <input class="input" id="password" type="password" placeholder="Senha" autocomplete="current-password" required>
-        <p class="field__error" id="login-error"></p>
-        <button class="btn-dark" type="submit" id="login-btn">Entrar</button>
+        <input class="input" id="email" type="email" placeholder="E-mail" autocomplete="${mode === 'up' ? 'email' : 'username'}" autocapitalize="off" inputmode="email" required value="${esc(email)}">
+        ${mode !== 'forgot' ? `
+          <input class="input" id="password" type="password" placeholder="${mode === 'up' ? `Crie uma senha (mín. ${PASSWORD_MIN} caracteres)` : 'Senha'}" autocomplete="${mode === 'up' ? 'new-password' : 'current-password'}" required minlength="${PASSWORD_MIN}">` : ''}
+        ${mode === 'up' ? `<input class="input" id="password2" type="password" placeholder="Repita a senha" autocomplete="new-password" required>` : ''}
+        <p class="field__error" id="login-error" role="alert"></p>
+        <button class="btn-dark" type="submit" id="login-btn">${copy.btn}</button>
       </form>
+      ${mode === 'in' ? '<button class="login__link" type="button" data-mode="forgot">Esqueci minha senha</button>' : ''}
+      ${mode === 'forgot' ? '<button class="login__link" type="button" data-mode="in">Voltar</button>' : ''}`}
     </div>`;
+
+  const emailOf = () => $app.querySelector('#email')?.value.trim() || email;
+  $app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => renderLogin(b.dataset.mode, { email: emailOf() }));
   const form = $app.querySelector('#login');
+  if (!form) return;
   const err = $app.querySelector('#login-error');
+  const fail = (msg) => { err.textContent = msg; err.style.display = 'block'; };
+  (email ? $app.querySelector('#password') : $app.querySelector('#email'))?.focus({ preventScroll: true });
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     const btn = $app.querySelector('#login-btn');
-    btn.disabled = true;
+    const mail = emailOf();
+    const pass = $app.querySelector('#password')?.value || '';
     err.style.display = 'none';
+    if (!validEmail(mail)) return fail('Digite um e-mail válido.');
+    if (mode !== 'forgot' && !pass) return fail('Digite a senha.');
+    if (mode === 'up') {
+      if (pass.length < PASSWORD_MIN) return fail(`A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`);
+      if (pass !== $app.querySelector('#password2').value) return fail('As senhas não são iguais.');
+    }
+    btn.disabled = true;
     try {
-      await auth.signIn($app.querySelector('#email').value.trim(), $app.querySelector('#password').value);
-      location.reload();
+      if (mode === 'in') {
+        await auth.signIn(mail, pass);
+        location.reload();
+      } else if (mode === 'up') {
+        const { confirm } = await auth.signUp(mail, pass);
+        if (!confirm) return location.reload();
+        renderLogin('sent', { email: mail, notice: `Quase lá! Enviamos um link para <strong>${esc(mail)}</strong>. Abra o e-mail e toque no link para ativar sua conta.` });
+      } else {
+        await auth.resetPassword(mail);
+        renderLogin('sent', { email: mail, notice: `Se existir uma conta com <strong>${esc(mail)}</strong>, você vai receber um link para criar uma senha nova.` });
+      }
     } catch (ex) {
-      err.textContent = /invalid/i.test(ex.message) ? 'E-mail ou senha incorretos.' : 'Não consegui entrar. Verifique a internet.';
-      err.style.display = 'block';
+      console.error(ex);
+      fail(authError(ex));
       btn.disabled = false;
     }
   };
+}
+
+// depois de tocar no link "senha nova" do e-mail
+function renderNewPassword() {
+  return new Promise((resolve) => {
+    document.body.dataset.page = 'login';
+    $app.innerHTML = `
+      <div class="wrap login">
+        <span class="circle-btn circle-btn--logo login__logo" style="${headerVars(getHeaderColor())}" aria-hidden="true">${ICON.asterisk}</span>
+        <h1 class="page-title">Senha nova</h1>
+        <p class="login__sub">Escolha a senha que você vai usar para entrar</p>
+        <form class="login__form" id="newpass" novalidate>
+          <input class="input" id="password" type="password" placeholder="Senha nova (mín. ${PASSWORD_MIN} caracteres)" autocomplete="new-password" required>
+          <input class="input" id="password2" type="password" placeholder="Repita a senha" autocomplete="new-password" required>
+          <p class="field__error" id="login-error" role="alert"></p>
+          <button class="btn-dark" type="submit" id="login-btn">Salvar senha</button>
+        </form>
+      </div>`;
+    const err = $app.querySelector('#login-error');
+    $app.querySelector('#password').focus({ preventScroll: true });
+    $app.querySelector('#newpass').onsubmit = async (e) => {
+      e.preventDefault();
+      const pass = $app.querySelector('#password').value;
+      const fail = (msg) => { err.textContent = msg; err.style.display = 'block'; };
+      err.style.display = 'none';
+      if (pass.length < PASSWORD_MIN) return fail(`A senha precisa ter pelo menos ${PASSWORD_MIN} caracteres.`);
+      if (pass !== $app.querySelector('#password2').value) return fail('As senhas não são iguais.');
+      const btn = $app.querySelector('#login-btn');
+      btn.disabled = true;
+      try {
+        await auth.updatePassword(pass);
+        toast('Senha salva ✓');
+        resolve();
+      } catch (ex) {
+        console.error(ex);
+        fail(authError(ex));
+        btn.disabled = false;
+      }
+    };
+  });
 }
 
 async function start() {
   requestPersistence();
 
   if (cloud) {
+    // voltou de um link do e-mail (confirmar conta ou criar senha nova)
+    let link = null;
+    try { link = await auth.fromEmailLink(location.hash); } catch (err) { console.error(err); }
+    if (link) history.replaceState(null, '', location.pathname + '#/');
+    if (link?.error) {
+      return renderLogin('in', { notice: /expired|invalid|denied/i.test(link.error)
+        ? 'Esse link venceu ou já foi usado. Peça outro.' : 'Não consegui abrir o link do e-mail. Tente de novo.' });
+    }
+    if (link?.type === 'recovery') await renderNewPassword();
+    else if (link) toast('Conta confirmada ✓');
+
     let session = null;
     try { session = await auth.session(); } catch (err) { console.error(err); }
     if (!session) return renderLogin();
