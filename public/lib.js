@@ -197,3 +197,15 @@ export function buildPdf(pages) {
   for (const c of chunks) { out.set(c, o); o += c.length; }
   return out;
 }
+
+/* ---------- cores do topo (escolhidas em "Trocar cor") ---------- */
+// Cada cor: 3 tons do degradê de cima para baixo + 2 tons de brilho.
+export const HEADER_COLORS = {
+  azul:     { name: 'Azul',     c: ['#9DAECB', '#AEBDD7', '#C3CDE0', '#B9C6DE', '#C9D3E6'] },
+  rosa:     { name: 'Rosa',     c: ['#D29CAB', '#DDB0BC', '#E9C9D1', '#E6BAC6', '#EFD1D8'] },
+  pessego:  { name: 'Pêssego',  c: ['#D99C78', '#E3B193', '#EDC8B2', '#E9BC9B', '#F1D3BF'] },
+  salvia:   { name: 'Sálvia',   c: ['#8FAA93', '#A5BEA8', '#BFD1C1', '#B1C7B4', '#C9D9CA'] },
+  lavanda:  { name: 'Lavanda',  c: ['#A698C9', '#B7ACD5', '#CDC5E2', '#C1B7DC', '#D5CEE7'] },
+  caramelo: { name: 'Caramelo', c: ['#B48D69', '#C3A182', '#D5BBA2', '#CBA889', '#DCC5AF'] },
+  grafite:  { name: 'Grafite',  c: ['#7B8291', '#9399A6', '#B2B7C1', '#A1A7B3', '#BFC3CB'] },
+};

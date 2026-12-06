@@ -1162,3 +1162,29 @@ body[data-page="welcome"] { padding-bottom: 0; }
 .sheet__hint { font-size: 14px; color: var(--ink-soft); text-align: center; min-height: 18px; }
 .sheet__go { width: 100%; max-width: none; margin: 0; }
 .sheet__go:disabled { opacity: .55; }
+
+/* ---------- compartilhar link ---------- */
+.seg--3 { grid-template-columns: 1fr 1fr 1fr; }
+.seg--3 .seg__opt { font-size: 15px; gap: 6px; }
+.sheet__preview:has(.link-card) { place-items: center; align-content: center; }
+.link-card {
+  width: 100%; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 14px; align-items: center;
+  padding: 12px; border-radius: 22px; background: var(--surface); box-shadow: 0 6px 24px rgba(20, 22, 30, .08);
+}
+.link-card__img {
+  width: 92px; height: 92px; border-radius: 16px; overflow: hidden; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(150deg, var(--h1), var(--h3));
+}
+.sheet__preview .link-card__img img { width: 100%; height: 100%; object-fit: cover; border-radius: 0; box-shadow: none; }
+.link-card__img svg { width: 38px; height: 38px; }
+.link-card__body { min-width: 0; display: grid; gap: 3px; }
+.link-card__site { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-faint); }
+.link-card__name { font-family: 'League Spartan', 'Urbanist', sans-serif; font-weight: 700; font-size: 21px; line-height: 1.1; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.link-card__meta { font-size: 14px; color: var(--ink-soft); }
+.link-card__url { width: 100%; margin-top: 12px; font-size: 13px; color: var(--ink-faint); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.sheet__copy {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: -6px;
+  font: inherit; font-size: 16px; font-weight: 600; color: var(--ink-soft);
+}
+.sheet__copy[hidden] { display: none; }
+.sheet__copy svg { width: 19px; height: 19px; }

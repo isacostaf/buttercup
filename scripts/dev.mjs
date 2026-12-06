@@ -8,11 +8,19 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PUBLIC = join(ROOT, 'public');
 const PORT = +process.env.PORT || 4173;
+// modo só-local: chave de mentira para conseguir gerar links de teste (o link não abre a receita)
+if (process.env.BUTTERCUP_LOCAL_ONLY === '1') process.env.SUPABASE_SECRET_KEY ||= 'dev-local-only';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://x');
   try {
+    // link compartilhado: /r/<link> → /api/view?t=<link> (igual ao vercel.json)
+    if (pathname.startsWith('/r/')) {
+      req.url = `/api/view?t=${encodeURIComponent(pathname.slice(3))}`;
+      const mod = await import(join(ROOT, 'api', 'view.js'));
+      return await mod.default(req, res);
+    }
     if (pathname.startsWith('/api/') && !pathname.includes('_')) {
       const mod = await import(join(ROOT, 'api', pathname.slice(5).replace(/\W/g, '') + '.js'));
       return await mod.default(req, res);

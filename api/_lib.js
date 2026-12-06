@@ -1,6 +1,7 @@
 // Funções compartilhadas pelas rotas /api (rodam na Vercel, não no navegador).
 // Lê receitas de qualquer site que publique o formato padrão schema.org/Recipe
 // (ReciMe, TudoGostoso, Panelinha, a maioria dos blogs de receita…).
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../public/config.js';
 
 export { SUPABASE_URL, SUPABASE_ANON_KEY };
@@ -454,3 +455,53 @@ export async function insertRecipe(recipe, photoDataUrl) {
   if (!res.ok) throw new Error(`Supabase respondeu ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return (await res.json())[0];
 }
+
+/* ---------------- link para compartilhar a receita ---------------- */
+// O link é /r/<id>.<cor>.<assinatura>. A assinatura (HMAC) usa a chave secreta do servidor,
+// então ninguém consegue montar o link de outra receita: só quem tem o link vê a receita.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COLOR_KEY = /^[a-z]{2,12}$/;
+
+function shareKey() {
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) throw new Error('Falta SUPABASE_SECRET_KEY nas variáveis da Vercel');
+  return createHmac('sha256', key).update('buttercup-share-link-v1').digest();
+}
+const signature = (payload) => createHmac('sha256', shareKey()).update(payload).digest('base64url').slice(0, 22);
+
+export function signShare(id, color = 'azul') {
+  if (!UUID.test(id)) throw new Error('Receita inválida');
+  const c = COLOR_KEY.test(color) ? color : 'azul';
+  return `${id.toLowerCase()}.${c}.${signature(`${id.toLowerCase()}.${c}`)}`;
+}
+
+// devolve { id, color } se o link for verdadeiro; senão null
+export function verifyShare(token = '') {
+  const m = String(token).match(/^([0-9a-f-]{36})\.([a-z]{2,12})\.([\w-]{22})$/);
+  if (!m || !UUID.test(m[1])) return null;
+  const a = Buffer.from(m[3]), b = Buffer.from(signature(`${m[1]}.${m[2]}`));
+  return a.length === b.length && timingSafeEqual(a, b) ? { id: m[1], color: m[2] } : null;
+}
+
+// a receita é da pessoa logada? (as regras do Supabase só mostram as próprias)
+export async function userOwnsRecipe(token, id) {
+  if (!token || !UUID.test(id)) return false;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/recipes?id=eq.${id}&select=id`, {
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` },
+  });
+  return res.ok && (await res.json()).length === 1;
+}
+
+// lê a receita direto do banco (lado do servidor), para a página pública
+export async function readRecipe(id, cols = 'id,name,labels,ingredients,steps,notes,source,has_photo,updated_at') {
+  if (!UUID.test(id)) return null;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/recipes?id=eq.${id}&select=${cols}`, { headers: adminHeaders() });
+  if (!res.ok) throw new Error(`Supabase respondeu ${res.status}`);
+  return (await res.json())[0] || null;
+}
+
+export const siteOrigin = (req) => {
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
+  const proto = req.headers['x-forwarded-proto'] || (/^(localhost|127\.)/.test(host) ? 'http' : 'https');
+  return `${proto}://${host}`;
+};

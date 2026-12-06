@@ -1,7 +1,7 @@
 import { db, auth, cloud, requestPersistence } from './db.js';
 import {
   esc, hash, hue, toneFor, linkifyText, SECTION, isSection, sectionName, countItems,
-  madeCount, avgStars, PORTIONS, scaleText, NAME_MAX, cleanName, nameSize, filterRecipes,
+  madeCount, avgStars, PORTIONS, scaleText, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
 } from './lib.js';
 
 const $app = document.getElementById('app');
@@ -43,6 +43,8 @@ const ICON = {
   grid: svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
   share: svg('<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12v6.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V12"/>'),
   image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>'),
+  link: svg('<path d="M10 14a4.5 4.5 0 006.4.4l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4-.4l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/>'),
+  copy: svg('<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V5A1.5 1.5 0 0014 3.5H5A1.5 1.5 0 003.5 5v9A1.5 1.5 0 005 15.5h3.5"/>'),
   file: svg('<path d="M14 3.5H7a1.5 1.5 0 00-1.5 1.5v14A1.5 1.5 0 007 20.5h10a1.5 1.5 0 001.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>'),
   list: svg('<rect x="4" y="5" width="5" height="5" rx="1.2"/><rect x="4" y="14" width="5" height="5" rx="1.2"/><path d="M12.5 7.5H20M12.5 16.5H20"/>'),
 };
@@ -53,16 +55,6 @@ const NAME_KEY = 'buttercup-name';
 const localName = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch { return ''; } };
 
 // Cor do topo da tela inicial (escolhida no rodapé, guardada só neste aparelho).
-// Cada cor: 3 tons do degradê de cima para baixo + 2 tons de brilho.
-const HEADER_COLORS = {
-  azul:     { name: 'Azul',     c: ['#9DAECB', '#AEBDD7', '#C3CDE0', '#B9C6DE', '#C9D3E6'] },
-  rosa:     { name: 'Rosa',     c: ['#D29CAB', '#DDB0BC', '#E9C9D1', '#E6BAC6', '#EFD1D8'] },
-  pessego:  { name: 'Pêssego',  c: ['#D99C78', '#E3B193', '#EDC8B2', '#E9BC9B', '#F1D3BF'] },
-  salvia:   { name: 'Sálvia',   c: ['#8FAA93', '#A5BEA8', '#BFD1C1', '#B1C7B4', '#C9D9CA'] },
-  lavanda:  { name: 'Lavanda',  c: ['#A698C9', '#B7ACD5', '#CDC5E2', '#C1B7DC', '#D5CEE7'] },
-  caramelo: { name: 'Caramelo', c: ['#B48D69', '#C3A182', '#D5BBA2', '#CBA889', '#DCC5AF'] },
-  grafite:  { name: 'Grafite',  c: ['#7B8291', '#9399A6', '#B2B7C1', '#A1A7B3', '#BFC3CB'] },
-};
 const COLOR_KEY = 'buttercup-header-color';
 const getHeaderColor = () => { try { return HEADER_COLORS[localStorage.getItem(COLOR_KEY)] ? localStorage.getItem(COLOR_KEY) : 'azul'; } catch { return 'azul'; } };
 const setHeaderColor = (k) => { try { localStorage.setItem(COLOR_KEY, k); } catch { /* ok */ } };
@@ -345,7 +337,7 @@ function renderDetail(id) {
       <div class="hero__bar">
         <button class="circle-btn" id="back" aria-label="Voltar">${ICON.back}</button>
         <div class="hero__actions">
-          <button class="circle-btn" id="save-recipe" aria-label="Salvar como imagem ou PDF">${ICON.share}</button>
+          <button class="circle-btn" id="save-recipe" aria-label="Compartilhar receita">${ICON.share}</button>
           <button class="circle-btn ${r.favorite ? 'is-fav' : ''}" id="fav" aria-label="Favoritar" aria-pressed="${!!r.favorite}">${ICON.heart}</button>
         </div>
       </div>
@@ -957,9 +949,24 @@ function addRow(box, kind, value = '', after = null, onChange = () => {}, focus 
 
 /* ---------- início ---------- */
 /* ================================================================
-   SALVAR COMO IMAGEM OU PDF
+   SALVAR COMO IMAGEM OU PDF, OU COMPARTILHAR UM LINK
    ================================================================ */
 let exportMod;
+// o link precisa do servidor (Vercel + Supabase); no computador de testes também funciona
+const canLink = cloud || ['localhost', '127.0.0.1'].includes(location.hostname);
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const t = Object.assign(document.createElement('textarea'), { value: text });
+  t.setAttribute('readonly', '');
+  t.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(t);
+  t.select();
+  const ok = document.execCommand('copy');
+  t.remove();
+  return ok;
+}
+
 function openSaveSheet(r, k) {
   document.querySelector('.sheet-backdrop')?.remove();
   const el = document.createElement('div');
@@ -968,16 +975,18 @@ function openSaveSheet(r, k) {
     <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <span class="sheet__grip" aria-hidden="true"></span>
       <div class="sheet__head">
-        <h2 class="sheet__title" id="sheet-title">Salvar receita</h2>
+        <h2 class="sheet__title" id="sheet-title">Compartilhar receita</h2>
         <button class="sheet__close" id="sheet-close" aria-label="Fechar">${ICON.x}</button>
       </div>
-      <div class="seg" role="radiogroup" aria-label="Formato">
+      <div class="seg${canLink ? ' seg--3' : ''}" role="radiogroup" aria-label="Formato">
         <button class="seg__opt is-active" data-fmt="image" role="radio" aria-checked="true">${ICON.image}Imagem</button>
         <button class="seg__opt" data-fmt="pdf" role="radio" aria-checked="false">${ICON.file}PDF</button>
+        ${canLink ? `<button class="seg__opt" data-fmt="link" role="radio" aria-checked="false">${ICON.link}Link</button>` : ''}
       </div>
       <div class="sheet__preview" id="save-preview" aria-live="polite"></div>
       <p class="sheet__hint" id="save-hint"></p>
       <button class="btn-dark sheet__go" id="save-go" disabled>Preparando…</button>
+      <button class="sheet__copy" id="save-copy" hidden>${ICON.copy}<span>Copiar link</span></button>
     </div>`;
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('is-open'));
@@ -996,12 +1005,45 @@ function openSaveSheet(r, k) {
     const preview = el.querySelector('#save-preview');
     const goBtn = el.querySelector('#save-go');
     const hint = el.querySelector('#save-hint');
-    const label = fmt === 'pdf' ? 'Salvar PDF' : 'Salvar imagem';
+    const copyBtn = el.querySelector('#save-copy');
+    const label = fmt === 'pdf' ? 'Salvar PDF' : fmt === 'link' ? 'Compartilhar link' : 'Salvar imagem';
     goBtn.disabled = true;
     goBtn.textContent = 'Preparando…';
+    copyBtn.hidden = true;
     hint.textContent = '';
     preview.innerHTML = '<div class="sheet__loading"><span></span><span></span><span></span></div>';
     try {
+      if (fmt === 'link') {
+        if (!results.link) {
+          const resp = await fetch('/api/link', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.token()}` },
+            body: JSON.stringify({ id: r.id, color: getHeaderColor() }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) throw new Error(data.error || `Erro ${resp.status}`);
+          results.link = data;
+        }
+        if (el.dataset.fmt !== 'link') return;
+        const { url } = results.link;
+        const thumb = r.thumb || r.photo;
+        const nIng = countItems(r.ingredients), nStep = countItems(r.steps);
+        preview.innerHTML = `
+          <div class="link-card" style="${headerVars(getHeaderColor())}">
+            <div class="link-card__img">${thumb ? `<img src="${esc(thumb)}" alt="">` : ICON.asterisk}</div>
+            <div class="link-card__body">
+              <p class="link-card__site">buttercup</p>
+              <p class="link-card__name">${esc(r.name)}</p>
+              <p class="link-card__meta">${[nIng && `${nIng} ${nIng === 1 ? 'ingrediente' : 'ingredientes'}`, nStep && `${nStep} ${nStep === 1 ? 'passo' : 'passos'}`].filter(Boolean).join(' · ') || 'Receita do Buttercup'}</p>
+            </div>
+          </div>
+          <p class="link-card__url">${esc(url.replace(/^https?:\/\//, ''))}</p>`;
+        hint.textContent = 'Quem abrir vê a receita, sem precisar de conta. Mudanças que você fizer aparecem no link.';
+        goBtn.textContent = label;
+        goBtn.disabled = false;
+        copyBtn.hidden = false;
+        return;
+      }
       if (!results[fmt]) {
         exportMod ||= await import('./export.js');
         let photo = r.photo || null;
@@ -1023,8 +1065,9 @@ function openSaveSheet(r, k) {
       goBtn.disabled = false;
     } catch (err) {
       console.error(err);
+      if (el.dataset.fmt !== fmt) return;
       preview.innerHTML = '';
-      hint.textContent = 'Não consegui gerar. Tente de novo.';
+      hint.textContent = fmt === 'link' ? `Não consegui criar o link. ${err.message || ''}`.trim() : 'Não consegui gerar. Tente de novo.';
       goBtn.textContent = label;
     }
   };
@@ -1043,6 +1086,14 @@ function openSaveSheet(r, k) {
   el.querySelector('#save-go').onclick = async () => {
     const res = results[fmt];
     if (!res) return;
+    if (fmt === 'link') {
+      if (navigator.share) {
+        try { await navigator.share({ title: r.name, url: res.url }); return; }
+        catch (err) { if (err.name === 'AbortError') return; console.error(err); }
+      }
+      toast(await copyText(res.url) ? 'Link copiado ✓' : 'Não consegui copiar');
+      return;
+    }
     const file = new File([res.blob], res.name, { type: res.blob.type });
     if (navigator.canShare?.({ files: [file] })) {
       try { await navigator.share({ files: [file], title: r.name }); return; }
@@ -1055,6 +1106,10 @@ function openSaveSheet(r, k) {
     a.click();
     a.remove();
     toast(fmt === 'pdf' ? 'PDF salvo ✓' : 'Imagem salva ✓');
+  };
+
+  el.querySelector('#save-copy').onclick = async () => {
+    if (results.link) toast(await copyText(results.link.url) ? 'Link copiado ✓' : 'Não consegui copiar');
   };
 
   el.dataset.fmt = fmt;
