@@ -1,7 +1,7 @@
 import { db, auth, cloud, requestPersistence } from './db.js';
 import {
   esc, hash, hue, toneFor, linkifyText, SECTION, isSection, sectionName, countItems,
-  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, PASSWORD_MIN, authError, validEmail, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
+  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, PASSWORD_MIN, authError, validEmail, installContext, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
 } from './lib.js';
 
 const $app = document.getElementById('app');
@@ -43,7 +43,6 @@ const ICON = {
   grid: svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
   share: svg('<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12v6.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V12"/>'),
   image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>'),
-  link: svg('<path d="M10 14a4.5 4.5 0 006.4.4l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4-.4l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/>'),
   copy: svg('<rect x="8.5" y="8.5" width="12" height="12" rx="2.5"/><path d="M15.5 8.5V5A1.5 1.5 0 0014 3.5H5A1.5 1.5 0 003.5 5v9A1.5 1.5 0 005 15.5h3.5"/>'),
   file: svg('<path d="M14 3.5H7a1.5 1.5 0 00-1.5 1.5v14A1.5 1.5 0 007 20.5h10a1.5 1.5 0 001.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>'),
   list: svg('<rect x="4" y="5" width="5" height="5" rx="1.2"/><rect x="4" y="14" width="5" height="5" rx="1.2"/><path d="M12.5 7.5H20M12.5 16.5H20"/>'),
@@ -1245,6 +1244,124 @@ function renderLogin(mode = 'in', { email = '', notice = '' } = {}) {
   };
 }
 
+/* ================================================================
+   BAIXE O APP: convida a colocar o Buttercup na tela de início do iPhone
+   ================================================================ */
+const INSTALL_SKIP_KEY = 'buttercup-install-skip';
+const IOS_SHARE = svg('<path d="M12 14.5V3.5M8 7.5l4-4 4 4"/><path d="M7.5 10.5H6.5a1.5 1.5 0 00-1.5 1.5v7a1.5 1.5 0 001.5 1.5h11a1.5 1.5 0 001.5-1.5v-7a1.5 1.5 0 00-1.5-1.5h-1"/>');
+const IOS_ADD = svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>');
+const FEATURES = [
+  [svg('<path d="M5 4.5h11a3 3 0 013 3v12H8a3 3 0 01-3-3z"/><path d="M5 16.5a3 3 0 013-3h11"/>'), 'Todas as suas receitas num lugar só, até sem internet'],
+  [svg('<path d="M10 14a4.5 4.5 0 006.4.4l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4-.4l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/>'), 'Cole um link do TikTok ou de um site e a receita se monta sozinha'],
+  [svg('<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="8.5"/>'), 'Meia receita ou o dobro: as quantidades se ajustam'],
+];
+
+// onde está aberto (no computador de testes dá para simular com ?install=safari ou ?install=other)
+function appContext() {
+  const forced = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('install');
+  if (forced) return forced;
+  const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  return installContext(navigator.userAgent, standalone);
+}
+const installSkipped = () => { try { return localStorage.getItem(INSTALL_SKIP_KEY) === '1'; } catch { return false; } };
+
+function renderInstall(ctx, done) {
+  document.body.dataset.page = 'install';
+  $app.innerHTML = `
+    <div class="install" style="${headerVars(getHeaderColor())}">
+      <div class="install__hero">
+        <img class="install__icon" src="/icon-512.png" alt="" width="112" height="112">
+        <h1 class="install__name">Buttercup</h1>
+        <p class="install__tag">Seu livro de receitas</p>
+        <button class="install__get" id="install-get">Baixar o app</button>
+        <p class="install__free">Grátis · iPhone</p>
+      </div>
+      <ul class="install__features">
+        ${FEATURES.map(([icon, text]) => `<li><span class="install__feat-icon">${icon}</span><span>${text}</span></li>`).join('')}
+      </ul>
+      <button class="install__skip" id="install-skip">Continuar no navegador</button>
+    </div>`;
+
+  $app.querySelector('#install-skip').onclick = () => {
+    try { localStorage.setItem(INSTALL_SKIP_KEY, '1'); } catch { /* ok */ }
+    done();
+  };
+  $app.querySelector('#install-get').onclick = () => openInstallSheet(ctx);
+}
+
+// o "como instalar" só aparece depois de tocar em Baixar, numa folha curta
+function openInstallSheet(ctx) {
+  document.querySelector('.sheet-backdrop')?.remove();
+  const el = document.createElement('div');
+  el.className = 'sheet-backdrop';
+  el.innerHTML = ctx === 'safari' ? `
+    <div class="sheet install-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <span class="sheet__grip" aria-hidden="true"></span>
+      <div class="sheet__head">
+        <h2 class="sheet__title" id="sheet-title">Só dois toques</h2>
+        <button class="sheet__close" id="sheet-close" aria-label="Fechar">${ICON.x}</button>
+      </div>
+      <ol class="install-steps">
+        <li>
+          <span class="install-steps__n">1</span>
+          <div>
+            <p>Toque em <span class="ios-chip">${IOS_SHARE}</span> na barra do Safari</p>
+            <p class="install-steps__hint">Não está vendo? Toque antes em <strong>•••</strong></p>
+          </div>
+        </li>
+        <li>
+          <span class="install-steps__n">2</span>
+          <div>
+            <p>Escolha</p>
+            <div class="ios-row"><span>Adicionar à Tela de Início</span>${IOS_ADD}</div>
+          </div>
+        </li>
+      </ol>
+      <div class="install-done">
+        <img src="/icon-192.png" alt="" width="48" height="48">
+        <p>Pronto! O Buttercup aparece junto com seus apps. É só abrir por lá.</p>
+      </div>
+    </div>` : `
+    <div class="sheet install-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <span class="sheet__grip" aria-hidden="true"></span>
+      <div class="sheet__head">
+        <h2 class="sheet__title" id="sheet-title">Abra no Safari</h2>
+        <button class="sheet__close" id="sheet-close" aria-label="Fechar">${ICON.x}</button>
+      </div>
+      <p class="install-sheet__text">O Buttercup é instalado pelo Safari. Copie o link, abra o Safari e cole na barra de endereço.</p>
+      <button class="btn-dark sheet__go" id="install-copy">${ICON.copy}<span>Copiar link</span></button>
+      <p class="install-steps__hint install-sheet__alt">Dentro do Instagram ou do TikTok, também dá para tocar em <strong>•••</strong> e em <strong>Abrir no navegador</strong>.</p>
+    </div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('is-open'));
+  const close = () => { el.classList.remove('is-open'); setTimeout(() => el.remove(), 250); };
+  el.onclick = (e) => { if (e.target === el) close(); };
+  el.querySelector('#sheet-close').onclick = close;
+  const copy = el.querySelector('#install-copy');
+  if (copy) copy.onclick = async () => toast(await copyText(location.origin + '/') ? 'Link copiado ✓' : 'Não consegui copiar');
+}
+
+// link do e-mail abriu no Safari (fora do app): conta confirmada / senha nova → volte para o app
+function renderBackToApp(kind, ctx) {
+  return new Promise((resolve) => {
+    document.body.dataset.page = 'install';
+    const title = kind === 'recovery' ? 'Senha salva!' : 'Conta confirmada!';
+    $app.innerHTML = `
+      <div class="install install--back" style="${headerVars(getHeaderColor())}">
+        <div class="install__hero">
+          <span class="install__check">${ICON.check}</span>
+          <h1 class="install__name">${title}</h1>
+          <p class="install__tag">Agora abra o Buttercup pela tela de início do seu iPhone e entre com seu e-mail${kind === 'recovery' ? ' e a senha nova' : ''}.</p>
+          <img class="install__icon install__icon--small" src="/icon-192.png" alt="" width="72" height="72">
+        </div>
+        <button class="install__skip" id="back-install">Ainda não tenho o app</button>
+        <button class="install__skip" id="back-here">Continuar no navegador</button>
+      </div>`;
+    $app.querySelector('#back-install').onclick = () => openInstallSheet(ctx);
+    $app.querySelector('#back-here').onclick = () => resolve();
+  });
+}
+
 // depois de tocar no link "senha nova" do e-mail
 function renderNewPassword() {
   return new Promise((resolve) => {
@@ -1297,11 +1414,18 @@ async function start() {
       return renderLogin('in', { notice: /expired|invalid|denied/i.test(link.error)
         ? 'Esse link venceu ou já foi usado. Peça outro.' : 'Não consegui abrir o link do e-mail. Tente de novo.' });
     }
+    const ctx = appContext();
+    const iphoneBrowser = ctx === 'safari' || ctx === 'other';
     if (link?.type === 'recovery') await renderNewPassword();
-    else if (link) toast('Conta confirmada ✓');
+    if (link && iphoneBrowser) await renderBackToApp(link.type, ctx);
+    else if (link && link.type !== 'recovery') toast('Conta confirmada ✓');
 
     let session = null;
     try { session = await auth.session(); } catch (err) { console.error(err); }
+    // no iPhone, pelo navegador: primeiro convida a baixar o app (o login do Safari não vale no app)
+    if (!session && iphoneBrowser && !link && !installSkipped()) {
+      return renderInstall(ctx, () => renderLogin());
+    }
     if (!session) return renderLogin();
     state.user = session.user?.email || '';
     state.name = cleanName(session.user?.user_metadata?.name);

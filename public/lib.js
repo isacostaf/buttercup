@@ -293,3 +293,19 @@ export function parseEmailLink(hash) {
   if (!p.get('access_token') || !p.get('refresh_token')) return null;
   return { access_token: p.get('access_token'), refresh_token: p.get('refresh_token'), type: p.get('type') || 'signup' };
 }
+
+/* ---------- instalar na tela de início ---------- */
+// Onde o app está aberto:
+// 'app'    → já instalado (aberto pelo ícone da tela de início)
+// 'safari' → Safari do iPhone/iPad: dá para instalar
+// 'other'  → outro navegador no iPhone (Chrome, app do Instagram/TikTok…): precisa abrir no Safari
+// 'desktop'→ computador ou Android: segue direto
+export function installContext(ua = '', standalone = false) {
+  if (standalone) return 'app';
+  const ios = /iPhone|iPod/.test(ua) || (/iPad/.test(ua)) || (/Macintosh/.test(ua) && /Mobile\//.test(ua));
+  if (!ios) return 'desktop';
+  const otherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|DuckDuckGo|GSA\//.test(ua);
+  const inApp = /FBAN|FBAV|Instagram|Line\/|TikTok|musical_ly|BytedanceWebview|Snapchat|Pinterest|LinkedInApp|Twitter/i.test(ua);
+  const safari = /Safari\//.test(ua) && /Version\//.test(ua);
+  return safari && !otherBrowser && !inApp ? 'safari' : 'other';
+}

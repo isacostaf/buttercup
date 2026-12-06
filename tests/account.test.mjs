@@ -1,7 +1,7 @@
 // Testes da conta: mensagens de erro em português, e-mail válido e links que chegam por e-mail.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { authError, validEmail, parseEmailLink, PASSWORD_MIN } from '../public/lib.js';
+import { authError, validEmail, parseEmailLink, PASSWORD_MIN, installContext } from '../public/lib.js';
 
 describe('mensagens de erro da conta', () => {
   const cases = [
@@ -44,5 +44,29 @@ describe('link que chega por e-mail', () => {
   });
   test('rotas normais do app não são link de e-mail', () => {
     for (const h of ['', '#/', '#/r/6f0c6a0e-1111-4222-8333-444455556666', '#/nova', undefined]) assert.equal(parseEmailLink(h), null, String(h));
+  });
+});
+
+describe('installContext (onde o app está aberto)', () => {
+  const SAFARI = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  const IPAD = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+  const CHROME_IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1';
+  const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0';
+  const TIKTOK = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 musical_ly_37.0 BytedanceWebview/d8a21c6';
+  const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
+
+  test('aberto pelo ícone', () => assert.equal(installContext(SAFARI, true), 'app'));
+  test('Safari do iPhone e do iPad', () => {
+    assert.equal(installContext(SAFARI), 'safari');
+    assert.equal(installContext(IPAD), 'safari');
+  });
+  test('Chrome do iPhone e navegadores dentro de apps', () => {
+    for (const ua of [CHROME_IOS, INSTAGRAM, TIKTOK]) assert.equal(installContext(ua), 'other');
+  });
+  test('computador e Android seguem direto', () => {
+    assert.equal(installContext(ANDROID), 'desktop');
+    assert.equal(installContext(MAC), 'desktop');
+    assert.equal(installContext(''), 'desktop');
   });
 });

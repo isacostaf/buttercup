@@ -68,13 +68,18 @@ li.done { opacity: .38; text-decoration: line-through; text-decoration-thickness
 .source a { color: var(--accent); font-weight: 600; text-decoration: none; }
 .source svg { width: 13px; height: 13px; vertical-align: -1px; margin-left: 3px; }
 .hint { margin-top: 30px; font-size: 13px; color: var(--faint); text-align: center; }
-footer { margin: 40px 0 calc(env(safe-area-inset-bottom) + 34px); display: flex; justify-content: center; }
+.invite { margin-top: 36px; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 22px; background: color-mix(in srgb, var(--h5) 40%, #fff); color: var(--ink); text-decoration: none; font-size: 15px; line-height: 1.35; }
+.invite img { width: 52px; height: 52px; border-radius: 13px; flex: none; box-shadow: 0 6px 16px rgba(30,40,70,.15); }
+.invite span { flex: 1; color: var(--soft); }
+.invite strong { color: var(--ink); font-size: 16px; }
+.invite svg { width: 20px; height: 20px; color: var(--faint); flex: none; }
+footer { margin: 22px 0 calc(env(safe-area-inset-bottom) + 34px); display: flex; justify-content: center; }
 footer span { display: inline-flex; align-items: center; gap: 8px; color: var(--faint); font-size: 14px; font-weight: 600; text-decoration: none; }
 footer svg { width: 16px; height: 16px; }
 .empty { min-height: 100dvh; display: grid; place-content: center; gap: 12px; text-align: center; padding: 24px; }
 .empty .brand { justify-content: center; color: var(--accent); text-shadow: none; }
 .empty p { color: var(--soft); font-size: 17px; }
-@media print { .hint, footer { display: none; } .top { background: none; } .brand { color: var(--accent); } li.done { opacity: 1; text-decoration: none; } }
+@media print { .hint, .invite, footer { display: none; } .top { background: none; } .brand { color: var(--accent); } li.done { opacity: 1; text-decoration: none; } }
 </style>
 </head>
 <body>
@@ -146,6 +151,11 @@ export function renderRecipePage(r, { colors, photoUrl, pageUrl }) {
   ${r.notes?.trim() ? `<h2>Observações</h2><p class="notes">${esc(r.notes.trim())}</p>` : ''}
   ${r.source?.trim() ? `<p class="source"><strong>Fonte:</strong> ${linkifyText(r.source.trim(), ICON_LINK)}</p>` : ''}
   ${nIng || nStep ? '<p class="hint">Toque num ingrediente ou passo para riscar.</p>' : ''}
+  <a class="invite" href="/">
+    <img src="/icon-192.png" alt="" width="52" height="52">
+    <span><strong>Guarde suas receitas também</strong><br>Baixe o Buttercup, é grátis</span>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+  </a>
   <footer><span>${ASTERISK}Feito com Buttercup</span></footer>
 </main>
 <script>
