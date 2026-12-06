@@ -207,7 +207,7 @@ const SECTION_WORDS = /^(massa|recheio|cobertura|calda|creme|base|bolo|ganache|m
 const CTA = /gostou\?|quer\s+aprender|marque\s|siga\s|segue\s|me\s+segue|comenta|compartilh|salva\s+(esse|essa|o\s+v)|link\s+na\s+(minha\s+)?bio|link\s+in\s+bio|clique|aulas?\s+gratuitas|acesso\s+(exclusivo|vital)|follow\s+for|save\s+this/i;
 
 // "5 ovos grandes 130g de açúcar 30g de amido" → ["5 ovos grandes", "130g de açúcar", "30g de amido"]
-function splitIngredients(line) {
+export function splitIngredients(line) {
   const words = line.split(/\s+/);
   const out = [];
   let cur = [], depth = 0;

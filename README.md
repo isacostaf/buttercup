@@ -11,6 +11,7 @@ public/
   index.html     metatags de PWA para iPhone
   styles.css     visual (cores, tamanhos, safe areas)
   app.js         telas: lista, receita, nova/editar
+  lib.js         funções puras (porções, seções, busca, nome…), testadas
   config.js      URL e chave do Supabase (vazio = só no aparelho)
   db.js          Supabase + cache local (IndexedDB)
   sw.js          funciona offline
@@ -19,6 +20,7 @@ public/
 api/parse.js   lê uma receita de um link (usado pelo app)
 api/share.js   importa e salva direto (usado pelo Atalho do iPhone)
 supabase/schema.sql   tabela e regras de segurança
+tests/           testes unitários (npm test)
 vercel.json      publica a pasta public/
 ```
 
@@ -73,6 +75,16 @@ modo de preparo, rendimento, fonte e foto; você confere e salva.
 ## Rodar no computador
 
 `npm run dev` serve o app e as rotas `/api` em http://localhost:4173.
+
+## Testes
+
+`npm test` roda os testes unitários (test runner do próprio Node, sem instalar nada):
+
+- `tests/lib.test.mjs`: porções (½, 2×…), quantidades, seções, busca e filtros, links da fonte, nome da saudação.
+- `tests/import.test.mjs`: leitura de links, legendas do TikTok e receitas de sites (schema.org).
+- `tests/api.test.mjs`: rotas `/api/share` (código do Atalho) e `/api/parse` (login), e conversão receita ⇄ Supabase.
+
+Nenhum teste acessa a internet: as respostas dos sites e do Supabase são falsas (`tests/helpers.mjs`).
 
 ## Sobre os dados
 

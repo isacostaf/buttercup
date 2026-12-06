@@ -58,7 +58,7 @@ function client() {
 
 const isUuid = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
-function toRow(r, withPhoto) {
+export function toRow(r, withPhoto) {
   const row = {
     id: r.id,
     name: r.name,
@@ -77,7 +77,7 @@ function toRow(r, withPhoto) {
   return row;
 }
 
-function fromRow(row) {
+export function fromRow(row) {
   return {
     id: row.id,
     name: row.name,
