@@ -41,6 +41,9 @@ const ICON = {
   book: svg('<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h11M9 8h6"/>'),
   check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   grid: svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+  share: svg('<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12v6.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V12"/>'),
+  image: svg('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M20.5 16l-5-5-9 8.5"/>'),
+  file: svg('<path d="M14 3.5H7a1.5 1.5 0 00-1.5 1.5v14A1.5 1.5 0 007 20.5h10a1.5 1.5 0 001.5-1.5V8z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/>'),
   list: svg('<rect x="4" y="5" width="5" height="5" rx="1.2"/><rect x="4" y="14" width="5" height="5" rx="1.2"/><path d="M12.5 7.5H20M12.5 16.5H20"/>'),
 };
 
@@ -341,7 +344,10 @@ function renderDetail(id) {
         : foodEmoji(r.name)}
       <div class="hero__bar">
         <button class="circle-btn" id="back" aria-label="Voltar">${ICON.back}</button>
-        <button class="circle-btn ${r.favorite ? 'is-fav' : ''}" id="fav" aria-label="Favoritar" aria-pressed="${!!r.favorite}">${ICON.heart}</button>
+        <div class="hero__actions">
+          <button class="circle-btn" id="save-recipe" aria-label="Salvar como imagem ou PDF">${ICON.share}</button>
+          <button class="circle-btn ${r.favorite ? 'is-fav' : ''}" id="fav" aria-label="Favoritar" aria-pressed="${!!r.favorite}">${ICON.heart}</button>
+        </div>
       </div>
     </div>
 
@@ -430,6 +436,7 @@ function renderDetail(id) {
   }
 
   $('#back').onclick = () => go('/');
+  $('#save-recipe').onclick = () => openSaveSheet(r, k);
   $('#edit').onclick = () => go(`/editar/${id}`);
   $('#reset').onclick = () => { checks.ing.clear(); checks.step.clear(); renderDetail(id); };
   $('#fav').onclick = async () => {
@@ -949,6 +956,111 @@ function addRow(box, kind, value = '', after = null, onChange = () => {}, focus 
 }
 
 /* ---------- início ---------- */
+/* ================================================================
+   SALVAR COMO IMAGEM OU PDF
+   ================================================================ */
+let exportMod;
+function openSaveSheet(r, k) {
+  document.querySelector('.sheet-backdrop')?.remove();
+  const el = document.createElement('div');
+  el.className = 'sheet-backdrop';
+  el.innerHTML = `
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <span class="sheet__grip" aria-hidden="true"></span>
+      <div class="sheet__head">
+        <h2 class="sheet__title" id="sheet-title">Salvar receita</h2>
+        <button class="sheet__close" id="sheet-close" aria-label="Fechar">${ICON.x}</button>
+      </div>
+      <div class="seg" role="radiogroup" aria-label="Formato">
+        <button class="seg__opt is-active" data-fmt="image" role="radio" aria-checked="true">${ICON.image}Imagem</button>
+        <button class="seg__opt" data-fmt="pdf" role="radio" aria-checked="false">${ICON.file}PDF</button>
+      </div>
+      <div class="sheet__preview" id="save-preview" aria-live="polite"></div>
+      <p class="sheet__hint" id="save-hint"></p>
+      <button class="btn-dark sheet__go" id="save-go" disabled>Preparando…</button>
+    </div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('is-open'));
+
+  const results = {};
+  const urls = [];
+  let fmt = 'image';
+  const close = () => {
+    el.classList.remove('is-open');
+    setTimeout(() => { el.remove(); urls.forEach((u) => URL.revokeObjectURL(u)); }, 250);
+  };
+  el.onclick = (e) => { if (e.target === el) close(); };
+  el.querySelector('#sheet-close').onclick = close;
+
+  const show = async () => {
+    const preview = el.querySelector('#save-preview');
+    const goBtn = el.querySelector('#save-go');
+    const hint = el.querySelector('#save-hint');
+    const label = fmt === 'pdf' ? 'Salvar PDF' : 'Salvar imagem';
+    goBtn.disabled = true;
+    goBtn.textContent = 'Preparando…';
+    hint.textContent = '';
+    preview.innerHTML = '<div class="sheet__loading"><span></span><span></span><span></span></div>';
+    try {
+      if (!results[fmt]) {
+        exportMod ||= await import('./export.js');
+        let photo = r.photo || null;
+        if (!photo && r.hasPhoto) photo = await db.photo(r.id).catch(() => null);
+        photo ||= r.thumb || null;
+        const opts = { photo, k, colors: HEADER_COLORS[getHeaderColor()].c, tone: labelTone };
+        results[fmt] = fmt === 'pdf' ? await exportMod.recipePdf(r, opts) : await exportMod.recipeImage(r, opts);
+      }
+      const res = results[fmt];
+      const previewBlob = fmt === 'pdf' ? new Blob([res.preview.jpeg], { type: 'image/jpeg' }) : res.blob;
+      const url = URL.createObjectURL(previewBlob);
+      urls.push(url);
+      if (el.dataset.fmt !== fmt) return; // trocou de formato enquanto gerava
+      preview.innerHTML = `<img src="${url}" alt="Prévia da receita${fmt === 'pdf' ? ', primeira página' : ''}" class="${fmt === 'pdf' ? 'is-page' : ''}">`;
+      hint.textContent = fmt === 'pdf'
+        ? `PDF · ${res.pages} ${res.pages === 1 ? 'página' : 'páginas'} A4 · ${(res.blob.size / 1e6).toFixed(1).replace('.', ',')} MB`
+        : `Imagem · ${(res.blob.size / 1e6).toFixed(1).replace('.', ',')} MB · role para ver tudo`;
+      goBtn.textContent = label;
+      goBtn.disabled = false;
+    } catch (err) {
+      console.error(err);
+      preview.innerHTML = '';
+      hint.textContent = 'Não consegui gerar. Tente de novo.';
+      goBtn.textContent = label;
+    }
+  };
+
+  el.querySelectorAll('[data-fmt]').forEach((b) => b.onclick = () => {
+    fmt = b.dataset.fmt;
+    el.dataset.fmt = fmt;
+    el.querySelectorAll('[data-fmt]').forEach((x) => {
+      x.classList.toggle('is-active', x === b);
+      x.setAttribute('aria-checked', x === b);
+    });
+    show();
+  });
+
+  // salvar: no iPhone abre o compartilhar (Salvar imagem / Salvar em Arquivos); no computador baixa
+  el.querySelector('#save-go').onclick = async () => {
+    const res = results[fmt];
+    if (!res) return;
+    const file = new File([res.blob], res.name, { type: res.blob.type });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: r.name }); return; }
+      catch (err) { if (err.name === 'AbortError') return; console.error(err); }
+    }
+    const url = URL.createObjectURL(file);
+    urls.push(url);
+    const a = Object.assign(document.createElement('a'), { href: url, download: res.name });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast(fmt === 'pdf' ? 'PDF salvo ✓' : 'Imagem salva ✓');
+  };
+
+  el.dataset.fmt = fmt;
+  show();
+}
+
 /* ================================================================
    BOAS-VINDAS: como você quer ser chamado?
    ================================================================ */
