@@ -193,22 +193,34 @@ const countText = (n) => (n ? `${n} ${n === 1 ? 'receita' : 'receitas'}` : 'Em b
 // estante em arco: livros de capa pra frente, com lombadas "de fundo" entre eles (como uma estante de verdade)
 const BOOKS_PER_ROW = 3;
 const seeded = (n) => { const x = Math.sin(n * 99.13) * 43758.55; return x - Math.floor(x); };
+// lombadas de fundo: livros "de verdade" em tons pastel do app, com alturas e grossuras variadas
+const GHOST_TONES = [0, 1, 2, 4, 5, 6, 7];
 function ghostsHTML(seed, lean) {
-  const n = 1 + Math.floor(seeded(seed) * 3);
+  const n = 1 + Math.floor(seeded(seed) * 2);
   return `<span class="cab__ghosts" aria-hidden="true">${Array.from({ length: n }, (_, k) => {
-    const h = 62 + Math.round(seeded(seed * 7 + k) * 30);
-    const w = 13 + Math.round(seeded(seed * 13 + k) * 8);
+    const h = 66 + Math.round(seeded(seed * 7 + k) * 28);
+    const w = 22 + Math.round(seeded(seed * 13 + k) * 8);
+    const tone = GHOST_TONES[Math.floor(seeded(seed * 5 + k) * GHOST_TONES.length)];
     const tilt = lean && k === n - 1 ? ' is-lean' : '';
-    return `<span class="cab__ghost${tilt}" style="--gh:${h}%;--gw:${w}px;--gs:${(seeded(seed * 3 + k) * .5).toFixed(2)}"></span>`;
+    return `<span class="cab__ghost tone-${tone}${tilt}" style="--gh:${h}%;--gw:${w}px"><i></i></span>`;
+  }).join('')}</span>`;
+}
+// nicho sem livro: uma pilha de livros deitados, pra estante não parecer vazia
+function stackHTML(seed) {
+  return `<span class="cab__stack" aria-hidden="true">${[0, 1, 2].map((k) => {
+    const tone = GHOST_TONES[Math.floor(seeded(seed * 11 + k) * GHOST_TONES.length)];
+    return `<span class="cab__lying tone-${tone}" style="--lw:${72 + Math.round(seeded(seed + k) * 22)}%;--lx:${Math.round((seeded(seed * 2 + k) - .5) * 10)}px"></span>`;
   }).join('')}</span>`;
 }
 // capa pequena: palavra longa ganha letra menor em vez de quebrar no meio
-const coverSize = (name) => { const w = Math.max(...name.split(/\s+/).map((x) => x.length)); return w > 8 ? 'is-xs' : w > 6 ? 'is-sm' : ''; };
+const coverSize = (name) => { const w = Math.max(...name.split(/\s+/).map((x) => x.length)); return w > 7 ? 'is-xs' : w > 5 ? 'is-sm' : ''; };
 function coverHTML(b) {
   const first = b.recipes.find((r) => r.thumb) || b.recipes[0];
   return `
     <a class="cab__book tone-${bookTone(b)}" href="${bookHref(b)}" aria-label="${esc(b.name)}, ${countText(b.recipes.length)}">
       <span class="cab__spine" aria-hidden="true"></span>
+      <span class="cab__frame" aria-hidden="true"></span>
+      <span class="cab__gloss" aria-hidden="true"></span>
       ${b.key === FAV_BOOK ? `<span class="cab__badge" aria-hidden="true">${ICON.heartFill}</span>` : ''}
       <span class="cab__title ${coverSize(b.name)}">${esc(b.name)}</span>
       <span class="cab__count">${countText(b.recipes.length)}</span>
@@ -225,11 +237,13 @@ function cabinetHTML(shelf) {
       <div class="cab__rows">
         ${rows.map((row, r) => `
           <div class="cab__row">
+            <span class="cab__wall cab__wall--l" aria-hidden="true"></span><span class="cab__wall cab__wall--r" aria-hidden="true"></span>
+            <span class="cab__board" aria-hidden="true"></span>
             ${Array.from({ length: BOOKS_PER_ROW }, (_, c) => {
               const it = row[c];
               const slot = it?.b ? coverHTML(it.b)
                 : it?.add ? `<button class="cab__add" id="new-book" aria-label="Novo livro">${ICON.plus}</button>`
-                : '<span class="cab__empty" aria-hidden="true"></span>';
+                : (c === 1 ? stackHTML(r * 3 + c) : '<span class="cab__empty" aria-hidden="true"></span>');
               const gap = c < BOOKS_PER_ROW - 1 ? ghostsHTML(r * 10 + c + 1, seeded(r * 5 + c) > .45) : '';
               return slot + gap;
             }).join('')}
