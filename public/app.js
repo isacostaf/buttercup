@@ -190,46 +190,52 @@ const titleSize = (name) => { const w = Math.max(...name.split(/\s+/).map((x) =>
 const bookHref = (b) => `#/livro/${encodeURIComponent(b.key)}`;
 const countText = (n) => (n ? `${n} ${n === 1 ? 'receita' : 'receitas'}` : 'Em branco');
 
-// livro 3D da vitrine: capa, lombada, folhas e contracapa de verdade (CSS 3D)
-const bookThick = (b) => 22 + Math.min(b.recipes.length, 16) * 1.6;
-const thumbsHTML = (b, n = 3) => {
-  const t = b.recipes.slice(0, n);
-  return t.length ? t.map((r) => `<span class="b3__thumb thumb tone-${hue(r.name)}">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy">` : foodEmoji(r.name)}</span>`).join('')
-    : `<span class="b3__thumb b3__thumb--empty">${ICON.edit}</span>`;
-};
-function book3dHTML(b, i) {
-  return `
-    <li class="flow__item" data-i="${i}">
-      <a class="b3 tone-${bookTone(b)}" href="${bookHref(b)}" style="--t:${bookThick(b)}px" aria-label="${esc(b.name)}, ${countText(b.recipes.length)}">
-        <span class="b3__book">
-          <span class="b3__face b3__front">
-            <span class="b3__hinge" aria-hidden="true"></span>
-            ${b.key === FAV_BOOK ? `<span class="b3__badge" aria-hidden="true">${ICON.heartFill}</span>` : ''}
-            <span class="b3__title ${titleSize(b.name)}">${esc(b.name)}</span>
-            <span class="b3__count">${countText(b.recipes.length)}</span>
-            <span class="b3__thumbs" aria-hidden="true">${thumbsHTML(b)}</span>
-            <span class="b3__sheen" aria-hidden="true"></span>
-          </span>
-          <span class="b3__face b3__spine" aria-hidden="true"><span>${esc(b.name)}</span></span>
-          <span class="b3__face b3__pages" aria-hidden="true"></span>
-          <span class="b3__face b3__top" aria-hidden="true"></span>
-          <span class="b3__face b3__back" aria-hidden="true"></span>
-        </span>
-      </a>
-    </li>`;
+// estante em arco: livros de capa pra frente, com lombadas "de fundo" entre eles (como uma estante de verdade)
+const BOOKS_PER_ROW = 3;
+const seeded = (n) => { const x = Math.sin(n * 99.13) * 43758.55; return x - Math.floor(x); };
+function ghostsHTML(seed, lean) {
+  const n = 1 + Math.floor(seeded(seed) * 3);
+  return `<span class="cab__ghosts" aria-hidden="true">${Array.from({ length: n }, (_, k) => {
+    const h = 62 + Math.round(seeded(seed * 7 + k) * 30);
+    const w = 13 + Math.round(seeded(seed * 13 + k) * 8);
+    const tilt = lean && k === n - 1 ? ' is-lean' : '';
+    return `<span class="cab__ghost${tilt}" style="--gh:${h}%;--gw:${w}px;--gs:${(seeded(seed * 3 + k) * .5).toFixed(2)}"></span>`;
+  }).join('')}</span>`;
 }
-// lombada na estante: altura e grossura variam para parecer uma estante de verdade
-function spineHTML(b, i) {
-  const h = 150 + (hue(b.name + 'h') % 5) * 11;
-  const w = 50 + Math.min(b.recipes.length, 10) * 3;
+// capa pequena: palavra longa ganha letra menor em vez de quebrar no meio
+const coverSize = (name) => { const w = Math.max(...name.split(/\s+/).map((x) => x.length)); return w > 8 ? 'is-xs' : w > 6 ? 'is-sm' : ''; };
+function coverHTML(b) {
+  const first = b.recipes.find((r) => r.thumb) || b.recipes[0];
   return `
-    <li class="spines__slot" style="--i:${i}">
-      <a class="spine tone-${bookTone(b)}" href="${bookHref(b)}" style="--h:${h}px;--w:${w}px" aria-label="${esc(b.name)}, ${countText(b.recipes.length)}">
-        <span class="spine__band" aria-hidden="true"></span>
-        <span class="spine__name">${esc(b.name)}</span>
-        <span class="spine__n" aria-hidden="true">${b.key === FAV_BOOK ? ICON.heartFill : b.recipes.length}</span>
-      </a>
-    </li>`;
+    <a class="cab__book tone-${bookTone(b)}" href="${bookHref(b)}" aria-label="${esc(b.name)}, ${countText(b.recipes.length)}">
+      <span class="cab__spine" aria-hidden="true"></span>
+      ${b.key === FAV_BOOK ? `<span class="cab__badge" aria-hidden="true">${ICON.heartFill}</span>` : ''}
+      <span class="cab__title ${coverSize(b.name)}">${esc(b.name)}</span>
+      <span class="cab__count">${countText(b.recipes.length)}</span>
+      ${first ? `<span class="cab__thumb thumb tone-${hue(first.name)}" aria-hidden="true">${first.thumb ? `<img src="${first.thumb}" alt="" loading="lazy">` : foodEmoji(first.name)}</span>` : ''}
+    </a>`;
+}
+function cabinetHTML(shelf) {
+  const items = [...shelf.map((b) => ({ b })), { add: true }];
+  const rows = [];
+  for (let i = 0; i < items.length; i += BOOKS_PER_ROW) rows.push(items.slice(i, i + BOOKS_PER_ROW));
+  if (rows.length < 2) rows.push([]); // estante nunca fica com uma prateleira só
+  return `
+    <div class="cab" id="cab" style="${headerVars(getHeaderColor())}">
+      <div class="cab__rows">
+        ${rows.map((row, r) => `
+          <div class="cab__row">
+            ${Array.from({ length: BOOKS_PER_ROW }, (_, c) => {
+              const it = row[c];
+              const slot = it?.b ? coverHTML(it.b)
+                : it?.add ? `<button class="cab__add" id="new-book" aria-label="Novo livro">${ICON.plus}</button>`
+                : '<span class="cab__empty" aria-hidden="true"></span>';
+              const gap = c < BOOKS_PER_ROW - 1 ? ghostsHTML(r * 10 + c + 1, seeded(r * 5 + c) > .45) : '';
+              return slot + gap;
+            }).join('')}
+          </div>`).join('')}
+      </div>
+    </div>`;
 }
 
 function renderHome() {
@@ -258,34 +264,9 @@ function renderHome() {
 
     <div class="wrap" id="list-area"></div>
 
-    <section class="books" id="books" aria-label="Sua estante">
-      <div class="stage" id="stage">
-        <div class="stage__glow" aria-hidden="true"></div>
-        <div class="wrap stage__head">
-          <div>
-            <p class="stage__kicker">Sua estante</p>
-            <h2 class="stage__title">${shelf.length ? `${shelf.length} ${shelf.length === 1 ? 'livro' : 'livros'}` : 'Comece um livro'}</h2>
-          </div>
-          <button class="stage__new" id="new-book" aria-label="Novo livro">${ICON.plus}</button>
-        </div>
-        <ul class="flow" id="flow">
-          ${shelf.map(book3dHTML).join('')}
-          <li class="flow__item" data-i="${shelf.length}">
-            <button class="b3 b3--new" id="new-book-2">
-              <span class="b3__book"><span class="b3__face b3__front">
-                <span class="b3__plus">${ICON.plus}</span>
-                <span class="b3__title">Novo livro</span>
-              </span></span>
-            </button>
-          </li>
-        </ul>
-        <div class="stage__plank" aria-hidden="true"></div>
-        <div class="wrap stage__info" id="stage-info" aria-live="polite"></div>
-        ${shelf.length ? `
-          <div class="wrap stage__sub"><h3>Toda a estante</h3></div>
-          <ul class="spines wrap">${shelf.map(spineHTML).join('')}</ul>` : ''}
-        ${!state.recipes.length ? `<p class="wrap books__hint">Toque no <strong>+</strong> para guardar a primeira receita, ou crie um livro para organizar.</p>` : ''}
-      </div>
+    <section class="wrap books" id="books" aria-label="Sua estante">
+      ${cabinetHTML(shelf)}
+      ${!state.recipes.length ? `<p class="books__hint">Toque no <strong>+</strong> para guardar a primeira receita, ou crie um livro para organizar.</p>` : ''}
     </section>
 
     <footer class="home-footer">
@@ -314,12 +295,11 @@ function renderHome() {
     setHeaderColor(k);
     $app.querySelector('#home-hero').setAttribute('style', headerVars(k));
     colorToggle.querySelector('.bg-btn__dot').setAttribute('style', headerVars(k));
+    $app.querySelector('#cab').setAttribute('style', headerVars(k));
     swatches.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('is-active', x === b));
   });
   $app.querySelector('#name-change').onclick = () => renderWelcome(() => renderHome(), true);
   $app.querySelector('#new-book').onclick = () => openBookSheet();
-  $app.querySelector('#new-book-2').onclick = () => openBookSheet();
-  setupFlow(shelf);
   const logout = $app.querySelector('#logout');
   if (logout) logout.onclick = async () => {
     if (!confirm('Sair da sua conta neste aparelho?')) return;
@@ -347,59 +327,6 @@ function renderHome() {
     search.addEventListener('keydown', (e) => { if (e.key === 'Enter') search.blur(); });
   }
   if (state.query) showResults();
-}
-
-// vitrine: o livro do centro fica de frente; os dos lados giram como numa estante de loja
-function setupFlow(shelf) {
-  const flow = $app.querySelector('#flow');
-  const stage = $app.querySelector('#stage');
-  const info = $app.querySelector('#stage-info');
-  const items = [...flow.children];
-  let active = -1;
-  const setActive = (i) => {
-    active = i;
-    items.forEach((el, k) => el.classList.toggle('is-active', k === i));
-    const book = items[i].querySelector('.b3');
-    stage.style.setProperty('--glow', getComputedStyle(book).getPropertyValue('--tone-ink').trim() || '#888');
-    const b = shelf[i];
-    info.innerHTML = b ? `
-      <div class="stage__card">
-        <p class="stage__pos">${String(i + 1).padStart(2, '0')} <span>/ ${String(shelf.length).padStart(2, '0')}</span></p>
-        <h3 class="stage__name">${esc(b.name)}</h3>
-        <p class="stage__meta">${countText(b.recipes.length)}${b.recipes.length ? ` · ${b.recipes.slice(0, 2).map((r) => esc(r.name)).join(', ')}${b.recipes.length > 2 ? '…' : ''}` : ''}</p>
-        <a class="stage__open" href="${bookHref(b)}">Abrir livro ${ICON.chevron}</a>
-      </div>` : `
-      <div class="stage__card">
-        <p class="stage__pos">Novo</p>
-        <h3 class="stage__name">Um livro só seu</h3>
-        <p class="stage__meta">Natal, Air fryer, Receitas da vó…</p>
-        <button class="stage__open" id="new-book-3">Criar livro ${ICON.plus}</button>
-      </div>`;
-    const nb = info.querySelector('#new-book-3');
-    if (nb) nb.onclick = () => openBookSheet();
-  };
-  const update = () => {
-    const c = flow.scrollLeft + flow.clientWidth / 2;
-    let best = 0; let bd = Infinity;
-    items.forEach((el, i) => {
-      const d = (el.offsetLeft + el.offsetWidth / 2 - c) / el.offsetWidth;
-      const cd = Math.max(-2.5, Math.min(2.5, d));
-      el.style.setProperty('--d', cd.toFixed(3));
-      el.style.setProperty('--ad', Math.abs(cd).toFixed(3));
-      el.style.zIndex = String(100 - Math.round(Math.abs(d) * 10));
-      if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; }
-    });
-    if (best !== active) setActive(best);
-  };
-  let raf = 0;
-  flow.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }, { passive: true });
-  // tocar num livro de lado traz ele pro centro; o do centro abre
-  items.forEach((el, i) => el.querySelector('.b3').addEventListener('click', (e) => {
-    if (i === active) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    flow.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - flow.clientWidth / 2, behavior: 'smooth' });
-  }, true));
-  update();
 }
 
 function drawList() {
