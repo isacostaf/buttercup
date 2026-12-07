@@ -1347,8 +1347,8 @@ function renderInstall(ctx, done) {
     <div class="lp" style="${headerVars(getHeaderColor())}">
       <section class="lp-hero">
         <span class="lp-blob lp-blob--1"></span><span class="lp-blob lp-blob--2"></span><span class="lp-blob lp-blob--3"></span>
-        <div class="lp-brand"><span class="lp-brand__mark">${ICON.asterisk}</span>Buttercup</div>
-        <h1 class="lp-title">Todas as suas receitas. <em>Lindas</em> e sempre à mão.</h1>
+        <span class="lp-mark" aria-hidden="true">${ICON.asterisk}</span>
+        <h1 class="lp-title">Buttercup</h1>
         <p class="lp-lead">Do TikTok ao caderno da vó: guarde, ajuste e compartilhe num app feito para quem ama cozinhar.</p>
         <button class="lp-cta" data-install>
           <img src="/icon-192.png" alt="" width="34" height="34">

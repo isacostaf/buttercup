@@ -1310,10 +1310,14 @@ body[data-page="install"] { padding-bottom: 0; }
 }
 .lp-brand__mark svg { width: 20px; height: 20px; display: block; animation: lp-spin 18s linear infinite; }
 @keyframes lp-spin { to { transform: rotate(360deg); } }
+.lp-mark { display: inline-grid; place-items: center; width: 64px; height: 64px; margin-top: 8px; border-radius: 50%;
+  background: rgba(255, 255, 255, .28); border: 1px solid rgba(255, 255, 255, .5); color: #fff;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.lp-mark svg { width: 34px; height: 34px; animation: lp-spin 18s linear infinite; }
 .lp-title {
-  margin: 22px auto 0; max-width: 360px;
-  font-family: 'League Spartan', 'Urbanist', sans-serif; font-weight: 700; font-size: clamp(38px, 11vw, 52px);
-  line-height: .98; letter-spacing: -.5px; color: #fff; text-wrap: balance;
+  margin: 14px auto 0; max-width: 360px;
+  font-family: 'League Spartan', 'Urbanist', sans-serif; font-weight: 700; font-size: clamp(56px, 17vw, 76px);
+  line-height: .95; letter-spacing: -.5px; color: #fff; text-wrap: balance;
   text-shadow: 0 2px 24px rgba(30, 40, 80, .18);
 }
 .lp-title em { font-style: normal; background: linear-gradient(90deg, #FFF1C2, #FFFFFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
