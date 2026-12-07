@@ -1,7 +1,7 @@
 import { db, auth, cloud, requestPersistence } from './db.js';
 import {
   esc, hash, hue, toneFor, linkifyText, SECTION, isSection, sectionName, countItems,
-  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, PASSWORD_MIN, authError, validEmail, installContext, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
+  madeCount, avgStars, PORTIONS, scaleText, scaleStep, stepNote, portionLabel, PASSWORD_MIN, authError, validEmail, installContext, buildShelf, FAV_BOOK, LOOSE_BOOK, NAME_MAX, cleanName, nameSize, filterRecipes, HEADER_COLORS,
 } from './lib.js';
 
 const $app = document.getElementById('app');
@@ -148,6 +148,7 @@ async function processPhoto(file) {
 function route() {
   const [, a, b] = (location.hash.slice(1) || '/').split('/');
   if (a === 'r' && b) renderDetail(b);
+  else if (a === 'livro' && b) renderBook(decodeURIComponent(b));
   else if (a === 'nova') renderForm(null);
   else if (a === 'editar' && b) renderForm(b);
   else renderHome();
@@ -158,14 +159,83 @@ function route() {
 /* ================================================================
    TELA INICIAL
    ================================================================ */
-function renderHome() {
-  const labels = allLabels();
-  const hasFav = state.recipes.some((r) => r.favorite);
-  if (state.filter === '__fav' && !hasFav) state.filter = null;
-  if (state.filter && state.filter !== '__fav' && !labels.some((l) => l.toLowerCase() === state.filter.toLowerCase())) state.filter = null;
+/* ---------- livros (experimento): cada label vira um livro na tela inicial ---------- */
+// livros criados à mão (mesmo vazios), guardados neste aparelho e na conta: { list: ['Natal', …] }
+const BOOKS_KEY = 'buttercup-books';
+const getBooks = () => { try { return { list: JSON.parse(localStorage.getItem(BOOKS_KEY))?.list || [] }; } catch { return { list: [] }; } };
+function saveBooks(b) {
+  try { localStorage.setItem(BOOKS_KEY, JSON.stringify(b)); } catch { /* ok */ }
+  auth.setMeta({ books: b }).catch((err) => console.error(err)); // sem internet: fica no aparelho
+}
+const BOOK_NAME_MAX = 22;
+// cor do livro = cor da label (a mesma que aparece nas etiquetas das receitas)
+const bookTone = (b) => (b.key === FAV_BOOK ? 3 : b.key === LOOSE_BOOK ? 7 : labelTone(b.name));
+// livros sem cor escolhida ganham uma cor ainda não usada na estante (e fica guardada; as etiquetas acompanham)
+function varyBookTones(shelf) {
+  const chosen = labelColors();
+  const used = new Map();
+  const real = (b) => b.key !== FAV_BOOK && b.key !== LOOSE_BOOK;
+  for (const b of shelf) if (!real(b) || chosen[b.key] != null) used.set(bookTone(b), (used.get(bookTone(b)) || 0) + 1);
+  for (const b of shelf) {
+    if (!real(b) || chosen[b.key] != null) continue;
+    const start = hue(b.name);
+    const order = [0, 1, 2, 3, 4, 5, 6].map((d) => (start + d) % 7);
+    const t = order.reduce((best, x) => ((used.get(x) || 0) < (used.get(best) || 0) ? x : best), order[0]);
+    setLabelColor(b.name, t);
+    used.set(t, (used.get(t) || 0) + 1);
+  }
+}
+// palavra comprida ("Sobremesas") ganha letra menor em vez de quebrar no meio
+const titleSize = (name) => { const w = Math.max(...name.split(/\s+/).map((x) => x.length)); return w > 12 ? 'is-xs' : w > 8 ? 'is-sm' : ''; };
+const bookHref = (b) => `#/livro/${encodeURIComponent(b.key)}`;
+const countText = (n) => (n ? `${n} ${n === 1 ? 'receita' : 'receitas'}` : 'Em branco');
 
-  const chip = (value, text, extra = '') =>
-    `<button class="chip ${(state.filter || '') === value ? 'is-active' : ''}" data-filter="${esc(value)}">${extra}${esc(text)}</button>`;
+// livro 3D da vitrine: capa, lombada, folhas e contracapa de verdade (CSS 3D)
+const bookThick = (b) => 22 + Math.min(b.recipes.length, 16) * 1.6;
+const thumbsHTML = (b, n = 3) => {
+  const t = b.recipes.slice(0, n);
+  return t.length ? t.map((r) => `<span class="b3__thumb thumb tone-${hue(r.name)}">${r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy">` : foodEmoji(r.name)}</span>`).join('')
+    : `<span class="b3__thumb b3__thumb--empty">${ICON.edit}</span>`;
+};
+function book3dHTML(b, i) {
+  return `
+    <li class="flow__item" data-i="${i}">
+      <a class="b3 tone-${bookTone(b)}" href="${bookHref(b)}" style="--t:${bookThick(b)}px" aria-label="${esc(b.name)}, ${countText(b.recipes.length)}">
+        <span class="b3__book">
+          <span class="b3__face b3__front">
+            <span class="b3__hinge" aria-hidden="true"></span>
+            ${b.key === FAV_BOOK ? `<span class="b3__badge" aria-hidden="true">${ICON.heartFill}</span>` : ''}
+            <span class="b3__title ${titleSize(b.name)}">${esc(b.name)}</span>
+            <span class="b3__count">${countText(b.recipes.length)}</span>
+            <span class="b3__thumbs" aria-hidden="true">${thumbsHTML(b)}</span>
+            <span class="b3__sheen" aria-hidden="true"></span>
+          </span>
+          <span class="b3__face b3__spine" aria-hidden="true"><span>${esc(b.name)}</span></span>
+          <span class="b3__face b3__pages" aria-hidden="true"></span>
+          <span class="b3__face b3__top" aria-hidden="true"></span>
+          <span class="b3__face b3__back" aria-hidden="true"></span>
+        </span>
+      </a>
+    </li>`;
+}
+// lombada na estante: altura e grossura variam para parecer uma estante de verdade
+function spineHTML(b, i) {
+  const h = 150 + (hue(b.name + 'h') % 5) * 11;
+  const w = 50 + Math.min(b.recipes.length, 10) * 3;
+  return `
+    <li class="spines__slot" style="--i:${i}">
+      <a class="spine tone-${bookTone(b)}" href="${bookHref(b)}" style="--h:${h}px;--w:${w}px" aria-label="${esc(b.name)}, ${countText(b.recipes.length)}">
+        <span class="spine__band" aria-hidden="true"></span>
+        <span class="spine__name">${esc(b.name)}</span>
+        <span class="spine__n" aria-hidden="true">${b.key === FAV_BOOK ? ICON.heartFill : b.recipes.length}</span>
+      </a>
+    </li>`;
+}
+
+function renderHome() {
+  state.backTo = null;
+  const shelf = buildShelf(state.recipes, getBooks().list);
+  varyBookTones(shelf);
 
   $app.innerHTML = `
     <header class="home-hero" id="home-hero" style="${headerVars(getHeaderColor())}">
@@ -173,7 +243,6 @@ function renderHome() {
         <div class="home-hero__top">
           <span class="home-hero__mark" aria-hidden="true">${ICON.asterisk}</span>
           ${state.recipes.length ? `<div class="home-hero__actions">
-            ${viewBtn()}
             <button class="glass-btn" id="search-toggle" aria-label="Buscar receita">${ICON.search}</button>
           </div>` : ''}
         </div>
@@ -182,18 +251,42 @@ function renderHome() {
         ${state.recipes.length ? `
           <label class="search search--glass" id="search-box" ${state.query ? '' : 'hidden'}>
             ${ICON.search}
-            <input type="search" id="search" placeholder="Buscar receita" value="${esc(state.query)}" enterkeyhint="search" autocomplete="off">
+            <input type="search" id="search" placeholder="Buscar em todos os livros" value="${esc(state.query)}" enterkeyhint="search" autocomplete="off">
           </label>` : ''}
       </div>
-      ${state.recipes.length ? `
-        <nav class="filters filters--glass" aria-label="Filtrar por label">
-          ${chip('', 'Todas')}
-          ${hasFav ? chip('__fav', 'Favoritas', ICON.heartFill) : ''}
-          ${labels.map((l) => chip(l, l)).join('')}
-        </nav>` : ''}
     </header>
 
     <div class="wrap" id="list-area"></div>
+
+    <section class="books" id="books" aria-label="Sua estante">
+      <div class="stage" id="stage">
+        <div class="stage__glow" aria-hidden="true"></div>
+        <div class="wrap stage__head">
+          <div>
+            <p class="stage__kicker">Sua estante</p>
+            <h2 class="stage__title">${shelf.length ? `${shelf.length} ${shelf.length === 1 ? 'livro' : 'livros'}` : 'Comece um livro'}</h2>
+          </div>
+          <button class="stage__new" id="new-book" aria-label="Novo livro">${ICON.plus}</button>
+        </div>
+        <ul class="flow" id="flow">
+          ${shelf.map(book3dHTML).join('')}
+          <li class="flow__item" data-i="${shelf.length}">
+            <button class="b3 b3--new" id="new-book-2">
+              <span class="b3__book"><span class="b3__face b3__front">
+                <span class="b3__plus">${ICON.plus}</span>
+                <span class="b3__title">Novo livro</span>
+              </span></span>
+            </button>
+          </li>
+        </ul>
+        <div class="stage__plank" aria-hidden="true"></div>
+        <div class="wrap stage__info" id="stage-info" aria-live="polite"></div>
+        ${shelf.length ? `
+          <div class="wrap stage__sub"><h3>Toda a estante</h3></div>
+          <ul class="spines wrap">${shelf.map(spineHTML).join('')}</ul>` : ''}
+        ${!state.recipes.length ? `<p class="wrap books__hint">Toque no <strong>+</strong> para guardar a primeira receita, ou crie um livro para organizar.</p>` : ''}
+      </div>
+    </section>
 
     <footer class="home-footer">
       <div class="home-footer__btns">
@@ -210,7 +303,6 @@ function renderHome() {
     <button class="fab" id="fab" aria-label="Adicionar receita">${ICON.plus}</button>
   `;
 
-  drawList();
   const colorToggle = $app.querySelector('#color-toggle');
   const swatches = $app.querySelector('#swatches');
   colorToggle.onclick = () => {
@@ -224,62 +316,222 @@ function renderHome() {
     colorToggle.querySelector('.bg-btn__dot').setAttribute('style', headerVars(k));
     swatches.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('is-active', x === b));
   });
-
   $app.querySelector('#name-change').onclick = () => renderWelcome(() => renderHome(), true);
-
+  $app.querySelector('#new-book').onclick = () => openBookSheet();
+  $app.querySelector('#new-book-2').onclick = () => openBookSheet();
+  setupFlow(shelf);
   const logout = $app.querySelector('#logout');
   if (logout) logout.onclick = async () => {
     if (!confirm('Sair da sua conta neste aparelho?')) return;
     await auth.signOut();
     location.reload();
   };
-
   $app.querySelector('#fab').onclick = () => go('/nova');
-  const viewToggle = $app.querySelector('#view-toggle');
-  if (viewToggle) viewToggle.onclick = () => {
-    setView(getView() === 'grid' ? 'list' : 'grid');
-    renderHome();
-  };
+
+  // busca: troca os livros pela lista de receitas encontradas
   const searchToggle = $app.querySelector('#search-toggle');
-  if (searchToggle) searchToggle.onclick = () => {
-    const box = $app.querySelector('#search-box');
-    box.hidden = !box.hidden;
-    if (!box.hidden) box.querySelector('input').focus();
-    else if (state.query) { state.query = ''; box.querySelector('input').value = ''; drawList(); }
-  };
-  $app.querySelectorAll('[data-filter]').forEach((btn) => {
-    btn.onclick = () => {
-      state.filter = btn.dataset.filter || null;
-      $app.querySelectorAll('[data-filter]').forEach((b) => b.classList.toggle('is-active', b === btn));
-      drawList();
-    };
-  });
+  const box = $app.querySelector('#search-box');
   const search = $app.querySelector('#search');
+  const showResults = () => {
+    const on = !!state.query.trim();
+    $app.querySelector('#books').hidden = on;
+    if (on) drawList(); else $app.querySelector('#list-area').innerHTML = '';
+  };
+  if (searchToggle) searchToggle.onclick = () => {
+    box.hidden = !box.hidden;
+    if (!box.hidden) search.focus();
+    else if (state.query) { state.query = ''; search.value = ''; showResults(); }
+  };
   if (search) {
-    search.addEventListener('input', () => { state.query = search.value; drawList(); });
+    search.addEventListener('input', () => { state.query = search.value; showResults(); });
     search.addEventListener('keydown', (e) => { if (e.key === 'Enter') search.blur(); });
   }
+  if (state.query) showResults();
+}
+
+// vitrine: o livro do centro fica de frente; os dos lados giram como numa estante de loja
+function setupFlow(shelf) {
+  const flow = $app.querySelector('#flow');
+  const stage = $app.querySelector('#stage');
+  const info = $app.querySelector('#stage-info');
+  const items = [...flow.children];
+  let active = -1;
+  const setActive = (i) => {
+    active = i;
+    items.forEach((el, k) => el.classList.toggle('is-active', k === i));
+    const book = items[i].querySelector('.b3');
+    stage.style.setProperty('--glow', getComputedStyle(book).getPropertyValue('--tone-ink').trim() || '#888');
+    const b = shelf[i];
+    info.innerHTML = b ? `
+      <div class="stage__card">
+        <p class="stage__pos">${String(i + 1).padStart(2, '0')} <span>/ ${String(shelf.length).padStart(2, '0')}</span></p>
+        <h3 class="stage__name">${esc(b.name)}</h3>
+        <p class="stage__meta">${countText(b.recipes.length)}${b.recipes.length ? ` · ${b.recipes.slice(0, 2).map((r) => esc(r.name)).join(', ')}${b.recipes.length > 2 ? '…' : ''}` : ''}</p>
+        <a class="stage__open" href="${bookHref(b)}">Abrir livro ${ICON.chevron}</a>
+      </div>` : `
+      <div class="stage__card">
+        <p class="stage__pos">Novo</p>
+        <h3 class="stage__name">Um livro só seu</h3>
+        <p class="stage__meta">Natal, Air fryer, Receitas da vó…</p>
+        <button class="stage__open" id="new-book-3">Criar livro ${ICON.plus}</button>
+      </div>`;
+    const nb = info.querySelector('#new-book-3');
+    if (nb) nb.onclick = () => openBookSheet();
+  };
+  const update = () => {
+    const c = flow.scrollLeft + flow.clientWidth / 2;
+    let best = 0; let bd = Infinity;
+    items.forEach((el, i) => {
+      const d = (el.offsetLeft + el.offsetWidth / 2 - c) / el.offsetWidth;
+      const cd = Math.max(-2.5, Math.min(2.5, d));
+      el.style.setProperty('--d', cd.toFixed(3));
+      el.style.setProperty('--ad', Math.abs(cd).toFixed(3));
+      el.style.zIndex = String(100 - Math.round(Math.abs(d) * 10));
+      if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; }
+    });
+    if (best !== active) setActive(best);
+  };
+  let raf = 0;
+  flow.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(update); }, { passive: true });
+  // tocar num livro de lado traz ele pro centro; o do centro abre
+  items.forEach((el, i) => el.querySelector('.b3').addEventListener('click', (e) => {
+    if (i === active) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    flow.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - flow.clientWidth / 2, behavior: 'smooth' });
+  }, true));
+  update();
 }
 
 function drawList() {
   const area = $app.querySelector('#list-area');
-  if (!state.recipes.length) {
-    area.innerHTML = `
-      <div class="empty">
-        <div class="empty__art" aria-hidden="true">🥣</div>
-        <h2 class="empty__title">Nenhuma receita ainda</h2>
-        <p class="empty__text">Toque no <strong>+</strong> lá embaixo para guardar a primeira.</p>
-      </div>`;
-    return;
-  }
-  const f = state.filter;
-  const list = filterRecipes(state.recipes, { filter: f, query: state.query });
-
+  const list = filterRecipes(state.recipes, { query: state.query });
   area.innerHTML = list.length
-    ? (getView() === 'grid'
-      ? `<ul class="gallery">${list.map(galleryHTML).join('')}</ul>`
-      : `<ul class="recipe-list">${list.map(cardHTML).join('')}</ul>`)
-    : `<div class="empty"><div class="empty__art" aria-hidden="true">🔍</div><h2 class="empty__title">Nada encontrado</h2><p class="empty__text">Tente outra palavra ou filtro.</p></div>`;
+    ? `<ul class="recipe-list">${list.map(cardHTML).join('')}</ul>`
+    : `<div class="empty"><div class="empty__art" aria-hidden="true">🔍</div><h2 class="empty__title">Nada encontrado</h2><p class="empty__text">Tente outra palavra.</p></div>`;
+}
+
+/* ---------- livro aberto ---------- */
+function renderBook(key) {
+  const books = getBooks();
+  const book = buildShelf(state.recipes, books.list).find((b) => b.key === key);
+  if (!book) return go('/', true);
+  state.backTo = `/livro/${encodeURIComponent(key)}`;
+  const realLabel = key !== FAV_BOOK && key !== LOOSE_BOOK;
+  const created = books.list.some((n) => n.toLowerCase() === key);
+  const tone = bookTone(book);
+
+  $app.innerHTML = `
+    <header class="book-hero tone-${tone}">
+      <div class="wrap">
+        <div class="book-hero__bar">
+          <button class="circle-btn" id="back" aria-label="Voltar para os livros">${ICON.back}</button>
+          ${realLabel ? `<button class="circle-btn" id="book-paint" aria-label="Cor do livro" aria-expanded="false"><span class="book-hero__dot"></span></button>` : ''}
+        </div>
+        <div class="book-hero__main">
+          <span class="mbook mbook--mini tone-${tone}" aria-hidden="true">
+            <span class="mbook__pages"></span>
+            <span class="mbook__cover"><span class="mbook__spine"></span>${key === FAV_BOOK ? ICON.heartFill : ICON.asterisk}</span>
+          </span>
+          <div>
+            <h1 class="book-hero__title">${esc(book.name)}</h1>
+            <p class="book-hero__count">${countText(book.recipes.length)}</p>
+          </div>
+        </div>
+        ${realLabel ? `
+          <div class="book-hero__palette" id="book-palette" hidden>
+            ${TONES.map((name, t) => `<button type="button" class="label-dot tone-${t} ${tone === t ? 'is-active' : ''}" data-tone="${t}" aria-label="${name}" title="${name}"></button>`).join('')}
+          </div>` : ''}
+      </div>
+    </header>
+
+    <div class="wrap book-body">
+      ${book.recipes.length
+        ? `<ul class="recipe-list">${book.recipes.map(cardHTML).join('')}</ul>`
+        : `<div class="empty"><div class="empty__art" aria-hidden="true">📖</div><h2 class="empty__title">Livro em branco</h2><p class="empty__text">Que tal colocar a primeira receita?</p></div>`}
+      ${key !== FAV_BOOK ? `<button class="btn-dark book-body__add" id="book-add">${ICON.plus}Nova receita neste livro</button>` : ''}
+      ${created && !book.recipes.length ? `<button class="book-body__remove" id="book-remove">Apagar este livro</button>` : ''}
+    </div>`;
+
+  $app.querySelector('#back').onclick = () => go('/');
+  const add = $app.querySelector('#book-add');
+  if (add) add.onclick = () => { state.newLabel = realLabel ? book.name : null; go('/nova'); };
+  const paint = $app.querySelector('#book-paint');
+  if (paint) {
+    const pal = $app.querySelector('#book-palette');
+    paint.onclick = () => { pal.hidden = !pal.hidden; paint.setAttribute('aria-expanded', !pal.hidden); };
+    pal.querySelectorAll('[data-tone]').forEach((btn) => btn.onclick = () => {
+      setLabelColor(book.name, +btn.dataset.tone);
+      renderBook(key);
+      $app.querySelector('#book-palette').hidden = false;
+    });
+  }
+  const remove = $app.querySelector('#book-remove');
+  if (remove) remove.onclick = () => {
+    saveBooks({ list: getBooks().list.filter((n) => n.toLowerCase() !== key) });
+    toast('Livro apagado');
+    go('/');
+  };
+}
+
+/* ---------- criar livro novo ---------- */
+function openBookSheet() {
+  document.querySelector('.sheet-backdrop')?.remove();
+  let tone = Math.floor(Math.random() * TONES.length);
+  const el = document.createElement('div');
+  el.className = 'sheet-backdrop';
+  el.innerHTML = `
+    <form class="sheet book-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" novalidate>
+      <span class="sheet__grip" aria-hidden="true"></span>
+      <div class="sheet__head">
+        <h2 class="sheet__title" id="sheet-title">Novo livro</h2>
+        <button class="sheet__close" type="button" id="sheet-close" aria-label="Fechar">${ICON.x}</button>
+      </div>
+      <div class="book-sheet__preview">
+        <span class="mbook mbook--preview tone-${tone}" id="bp-book">
+          <span class="mbook__pages" aria-hidden="true"></span>
+          <span class="mbook__cover">
+            <span class="mbook__spine" aria-hidden="true"></span>
+            <span class="mbook__title" id="bp-title">Meu livro</span>
+            <span class="mbook__count">Em branco</span>
+            <span class="mbook__thumbs"><span class="mbook__thumb mbook__thumb--empty">${ICON.edit}</span></span>
+          </span>
+        </span>
+      </div>
+      <input class="input" id="book-name" placeholder="Nome do livro (ex.: Doces da vó)" maxlength="${BOOK_NAME_MAX}" autocomplete="off" enterkeyhint="done">
+      <div class="book-sheet__dots">
+        ${TONES.map((name, t) => `<button type="button" class="label-dot tone-${t} ${t === tone ? 'is-active' : ''}" data-tone="${t}" aria-label="${name}" title="${name}"></button>`).join('')}
+      </div>
+      <p class="field__error" id="book-error" role="alert"></p>
+      <button class="btn-dark sheet__go" type="submit">Criar livro</button>
+    </form>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('is-open'));
+  const close = () => { el.classList.remove('is-open'); setTimeout(() => el.remove(), 250); };
+  el.onclick = (e) => { if (e.target === el) close(); };
+  el.querySelector('#sheet-close').onclick = close;
+  const input = el.querySelector('#book-name');
+  const preview = el.querySelector('#bp-book');
+  setTimeout(() => input.focus(), 300);
+  input.oninput = () => { el.querySelector('#bp-title').textContent = input.value.trim() || 'Meu livro'; };
+  el.querySelectorAll('[data-tone]').forEach((b) => b.onclick = () => {
+    preview.classList.remove(`tone-${tone}`);
+    tone = +b.dataset.tone;
+    preview.classList.add(`tone-${tone}`);
+    el.querySelectorAll('[data-tone]').forEach((x) => x.classList.toggle('is-active', x === b));
+  });
+  el.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    const name = input.value.replace(/\s+/g, ' ').trim().slice(0, BOOK_NAME_MAX);
+    const err = el.querySelector('#book-error');
+    const fail = (m) => { err.textContent = m; err.style.display = 'block'; };
+    if (!name) return fail('Dê um nome para o livro.');
+    if (buildShelf(state.recipes, getBooks().list).some((b) => b.name.toLowerCase() === name.toLowerCase())) return fail('Já existe um livro com esse nome.');
+    saveBooks({ list: [...getBooks().list, name] });
+    setLabelColor(name, tone);
+    close();
+    renderHome();
+    toast('Livro criado ✓');
+  };
 }
 
 function galleryHTML(r) {
@@ -426,7 +678,7 @@ function renderDetail(id) {
     }).catch(() => {});
   }
 
-  $('#back').onclick = () => go('/');
+  $('#back').onclick = () => go(state.backTo || '/');
   $('#save-recipe').onclick = () => openSaveSheet(r, k);
   $('#edit').onclick = () => go(`/editar/${id}`);
   $('#reset').onclick = () => { checks.ing.clear(); checks.step.clear(); renderDetail(id); };
@@ -573,13 +825,14 @@ function renderForm(id) {
   if (id && !existing) return go('/', true);
 
   const f = {
-    labels: existing ? [...existing.labels] : [],
+    labels: existing ? [...existing.labels] : (state.newLabel ? [state.newLabel] : []),
     photo: existing?.photo || null,
     thumb: existing?.thumb || null,
     hasPhoto: !!(existing?.photo || existing?.hasPhoto),
     changed: false, // a foto foi trocada/removida?
   };
   let dirty = false;
+  state.newLabel = null;
 
   $app.innerHTML = `
     <header class="wrap form-head">
@@ -1559,6 +1812,8 @@ async function start() {
     if (!session) return renderLogin();
     state.user = session.user?.email || '';
     state.name = cleanName(session.user?.user_metadata?.name);
+    const metaBooks = session.user?.user_metadata?.books;
+    if (metaBooks?.list) { try { localStorage.setItem(BOOKS_KEY, JSON.stringify({ list: metaBooks.list })); } catch { /* ok */ } }
   }
   state.name ||= cleanName(localName());
   // primeira vez: pergunta o nome antes de mostrar as receitas

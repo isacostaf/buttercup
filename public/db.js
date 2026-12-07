@@ -157,12 +157,19 @@ export const auth = {
     const { error } = await sb.auth.updateUser({ data: { name } });
     if (error) throw error;
   },
+  // dados pequenos da conta (ex.: livros criados), guardados junto com o login
+  async setMeta(data) {
+    if (!cloud) return;
+    const sb = await client();
+    const { error } = await sb.auth.updateUser({ data });
+    if (error) throw error;
+  },
   // sai e apaga deste aparelho o que era da conta (receitas em cache, nome), para a próxima pessoa
   async signOut() {
     const sb = await client();
     await sb.auth.signOut();
     await local.replaceAll([]).catch(() => {});
-    try { ['buttercup-name'].forEach((k) => localStorage.removeItem(k)); } catch { /* ok */ }
+    try { ['buttercup-name', 'buttercup-books'].forEach((k) => localStorage.removeItem(k)); } catch { /* ok */ }
   },
 };
 

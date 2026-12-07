@@ -309,3 +309,32 @@ export function installContext(ua = '', standalone = false) {
   const safari = /Safari\//.test(ua) && /Version\//.test(ua);
   return safari && !otherBrowser && !inApp ? 'safari' : 'other';
 }
+
+/* ---------- estante: cada label vira um livro ---------- */
+export const FAV_BOOK = '__fav';
+export const LOOSE_BOOK = '__loose';
+
+// livros da estante: um por label (sem diferenciar maiúsculas), mais os criados vazios,
+// "Favoritas" no começo (se houver) e "Sem livro" no fim (receitas sem label).
+// books: nomes de livros criados à mão (podem estar vazios)
+export function buildShelf(recipes, books = []) {
+  const map = new Map();
+  const add = (name) => {
+    const key = String(name).trim().toLowerCase();
+    if (!key) return null;
+    if (!map.has(key)) map.set(key, { name: String(name).trim(), recipes: [] });
+    return map.get(key);
+  };
+  for (const r of recipes) for (const l of r.labels || []) add(l)?.recipes.push(r);
+  for (const b of books) add(b); // depois: o nome escrito nas receitas vale mais
+  const shelf = [...map.values()]
+    .map((b) => ({ ...b, recipes: [...new Set(b.recipes)].sort(byName) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+  const favs = recipes.filter((r) => r.favorite).sort(byName);
+  const loose = recipes.filter((r) => !(r.labels || []).length).sort(byName);
+  return [
+    ...(favs.length ? [{ name: 'Favoritas', key: FAV_BOOK, recipes: favs }] : []),
+    ...shelf.map((b) => ({ ...b, key: b.name.toLowerCase() })),
+    ...(loose.length ? [{ name: 'Sem livro', key: LOOSE_BOOK, recipes: loose }] : []),
+  ];
+}
