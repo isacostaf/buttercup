@@ -1250,12 +1250,6 @@ function renderLogin(mode = 'in', { email = '', notice = '' } = {}) {
 const INSTALL_SKIP_KEY = 'buttercup-install-skip';
 const IOS_SHARE = svg('<path d="M12 14.5V3.5M8 7.5l4-4 4 4"/><path d="M7.5 10.5H6.5a1.5 1.5 0 00-1.5 1.5v7a1.5 1.5 0 001.5 1.5h11a1.5 1.5 0 001.5-1.5v-7a1.5 1.5 0 00-1.5-1.5h-1"/>');
 const IOS_ADD = svg('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>');
-const FEATURES = [
-  [svg('<path d="M5 4.5h11a3 3 0 013 3v12H8a3 3 0 01-3-3z"/><path d="M5 16.5a3 3 0 013-3h11"/>'), 'Todas as suas receitas num lugar só, até sem internet'],
-  [svg('<path d="M10 14a4.5 4.5 0 006.4.4l3-3a4.5 4.5 0 00-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 00-6.4-.4l-3 3a4.5 4.5 0 006.4 6.4l1.2-1.2"/>'), 'Cole um link do TikTok ou de um site e a receita se monta sozinha'],
-  [svg('<path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="8.5"/>'), 'Meia receita ou o dobro: as quantidades se ajustam'],
-];
-
 // onde está aberto (no computador de testes dá para simular com ?install=safari ou ?install=other)
 function appContext() {
   const forced = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).get('install');
@@ -1265,28 +1259,164 @@ function appContext() {
 }
 const installSkipped = () => { try { return localStorage.getItem(INSTALL_SKIP_KEY) === '1'; } catch { return false; } };
 
+// celular de mentira (HTML) mostrando o app por dentro
+const PHONE_RECIPES = [
+  ['🍫', 'Brownie da Ju', ['Doce', 3], 'tone-3', 5],
+  ['🍝', 'Macarronese', ['Almoço', 2], 'tone-1', 4],
+  ['🥞', 'Panqueca fofinha', ['Café', 4], 'tone-6', 5],
+  ['🥗', 'Salada de grão-de-bico', ['Leve', 0], 'tone-0', 4],
+];
+const phoneHTML = () => `
+  <div class="lp-phone" aria-hidden="true">
+    <div class="lp-phone__screen">
+      <span class="lp-phone__island"></span>
+      <div class="lp-phone__top">
+        <span class="lp-phone__mark">${ICON.asterisk}</span>
+        <p class="lp-phone__hi">Hi, Ana</p>
+        <p class="lp-phone__sub">Welcome to your cookbook</p>
+        <div class="lp-phone__chips"><span class="is-on">Todas</span><span>Doce</span><span>Almoço</span><span>Café</span></div>
+      </div>
+      <div class="lp-phone__list">
+        ${PHONE_RECIPES.map(([emoji, name, [label], tone, stars]) => `
+          <div class="lp-phone__card">
+            <span class="lp-phone__thumb ${tone}">${emoji}</span>
+            <span class="lp-phone__info"><b>${name}</b><span class="lp-phone__tag ${tone}">${label}</span><span class="lp-phone__stars">${'★'.repeat(stars)}</span></span>
+          </div>`).join('')}
+      </div>
+      <span class="lp-phone__fab">${ICON.plus}</span>
+    </div>
+  </div>`;
+
+const LP_BENEFITS = [
+  {
+    kicker: 'Importar', title: 'Viu no TikTok? Já é sua.',
+    text: 'Cole o link de um vídeo ou de um site de receitas e o Buttercup monta tudo sozinho: ingredientes, passos e foto.',
+    demo: `
+      <div class="lp-demo lp-demo--import">
+        <div class="lp-pill"><span class="lp-pill__dot"></span>tiktok.com/@chef/video/…</div>
+        <span class="lp-arrow">${ICON.chevron}</span>
+        <div class="lp-mini-card"><b>Macarronese cremosa</b><span>7 ingredientes · 4 passos</span><i class="lp-ok">${ICON.check}</i></div>
+      </div>`,
+  },
+  {
+    kicker: 'Porções', title: 'Meia receita? O dobro?',
+    text: 'Um toque e todas as quantidades se ajustam, até as que aparecem no meio do modo de preparo.',
+    demo: `
+      <div class="lp-demo lp-demo--portion">
+        <div class="lp-seg"><span>¼</span><span class="is-on">½</span><span>1×</span><span>2×</span></div>
+        <p class="lp-line"><b class="lp-qty"><s>200 g</s> 100 g</b> de chocolate</p>
+        <p class="lp-line"><b class="lp-qty"><s>4</s> 2</b> ovos</p>
+      </div>`,
+  },
+  {
+    kicker: 'Na cozinha', title: 'Cozinhe sem se perder.',
+    text: 'Vá riscando os ingredientes e os passos enquanto cozinha. A tela fica limpa, grande e fácil de ler com a mão suja.',
+    demo: `
+      <div class="lp-demo lp-demo--steps">
+        <p class="is-done"><span class="lp-num">1</span>Derreta a manteiga com o chocolate.</p>
+        <p class="is-done"><span class="lp-num">2</span>Bata os ovos com o açúcar.</p>
+        <p><span class="lp-num">3</span>Misture tudo e asse por 25 min.</p>
+      </div>`,
+  },
+  {
+    kicker: 'Diário', title: 'Lembre de cada fornada.',
+    text: 'Dê estrelas, anote o que mudaria da próxima vez e veja quantas vezes você já fez cada receita.',
+    demo: `
+      <div class="lp-demo lp-demo--diary">
+        <div class="lp-diary"><span class="lp-stars">★★★★★</span><span>Ficou perfeito! Menos açúcar da próxima.</span></div>
+        <div class="lp-diary lp-diary--2"><span class="lp-stars">★★★★<i>★</i></span><span>Feita no aniversário da Bia 🎂</span></div>
+      </div>`,
+  },
+  {
+    kicker: 'Compartilhar', title: 'Manda pras amigas.',
+    text: 'Envie um link bonito pelo WhatsApp, ou salve a receita como imagem ou PDF para imprimir.',
+    demo: `
+      <div class="lp-demo lp-demo--share">
+        <div class="lp-bubble">
+          <span class="lp-bubble__img">🍫</span>
+          <span><b>Brownie da Ju</b><small>buttercup · 8 ingredientes</small></span>
+        </div>
+        <div class="lp-bubble lp-bubble--me">Faz esse, é o melhor! 😍</div>
+      </div>`,
+  },
+];
+
 function renderInstall(ctx, done) {
   document.body.dataset.page = 'install';
   $app.innerHTML = `
-    <div class="install" style="${headerVars(getHeaderColor())}">
-      <div class="install__hero">
-        <img class="install__icon" src="/icon-512.png" alt="" width="112" height="112">
-        <h1 class="install__name">Buttercup</h1>
-        <p class="install__tag">Seu livro de receitas</p>
-        <button class="install__get" id="install-get">Baixar o app</button>
-        <p class="install__free">Grátis · iPhone</p>
+    <div class="lp" style="${headerVars(getHeaderColor())}">
+      <section class="lp-hero">
+        <span class="lp-blob lp-blob--1"></span><span class="lp-blob lp-blob--2"></span><span class="lp-blob lp-blob--3"></span>
+        <div class="lp-brand"><span class="lp-brand__mark">${ICON.asterisk}</span>Buttercup</div>
+        <h1 class="lp-title">Todas as suas receitas. <em>Lindas</em> e sempre à mão.</h1>
+        <p class="lp-lead">Do TikTok ao caderno da vó: guarde, ajuste e compartilhe num app feito para quem ama cozinhar.</p>
+        <button class="lp-cta" data-install>
+          <img src="/icon-192.png" alt="" width="34" height="34">
+          <span><b>Baixar o app</b><small>Grátis para iPhone</small></span>
+        </button>
+        <div class="lp-stage">
+          ${phoneHTML()}
+          <span class="lp-float lp-float--a">${ICON.check} Importado do TikTok</span>
+          <span class="lp-float lp-float--b">½ receita</span>
+          <span class="lp-float lp-float--c">★★★★★</span>
+        </div>
+      </section>
+
+      <section class="lp-strip" aria-label="Destaques">
+        <span>${ICON.check} Grátis</span><span>${ICON.check} Funciona sem internet</span><span>${ICON.check} Sem anúncios</span>
+      </section>
+
+      <section class="lp-benefits">
+        ${LP_BENEFITS.map((b, i) => `
+          <article class="lp-benefit lp-reveal" style="--i:${i}">
+            ${b.demo}
+            <p class="lp-kicker">${b.kicker}</p>
+            <h2 class="lp-h2">${b.title}</h2>
+            <p class="lp-text">${b.text}</p>
+          </article>`).join('')}
+      </section>
+
+      <section class="lp-final lp-reveal">
+        <img class="lp-final__icon" src="/icon-512.png" alt="" width="96" height="96">
+        <h2 class="lp-h2">Seu livro de receitas<br>cabe no bolso.</h2>
+        <button class="lp-cta lp-cta--dark" data-install><span><b>Baixar o Buttercup</b><small>Leva 10 segundos</small></span></button>
+        <button class="lp-skip" id="install-skip">Agora não, continuar no navegador</button>
+      </section>
+
+      <div class="lp-sticky" id="lp-sticky">
+        <img src="/icon-192.png" alt="" width="40" height="40">
+        <span><b>Buttercup</b><small>Seu livro de receitas</small></span>
+        <button data-install>Baixar</button>
       </div>
-      <ul class="install__features">
-        ${FEATURES.map(([icon, text]) => `<li><span class="install__feat-icon">${icon}</span><span>${text}</span></li>`).join('')}
-      </ul>
-      <button class="install__skip" id="install-skip">Continuar no navegador</button>
     </div>`;
 
+  $app.querySelectorAll('[data-install]').forEach((b) => b.onclick = () => openInstallSheet(ctx));
   $app.querySelector('#install-skip').onclick = () => {
     try { localStorage.setItem(INSTALL_SKIP_KEY, '1'); } catch { /* ok */ }
+    io?.disconnect();
     done();
   };
-  $app.querySelector('#install-get').onclick = () => openInstallSheet(ctx);
+
+  // aparece ao rolar: blocos de benefícios e a barra fixa com "Baixar"
+  let io;
+  if ('IntersectionObserver' in window) {
+    io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+    }), { threshold: 0.2 });
+    $app.querySelectorAll('.lp-reveal').forEach((el) => io.observe(el));
+    const sticky = $app.querySelector('#lp-sticky');
+    const heroCta = $app.querySelector('.lp-hero .lp-cta');
+    const finalCta = $app.querySelector('.lp-final');
+    const vis = new Map();
+    const stickyIo = new IntersectionObserver((entries) => {
+      entries.forEach((e) => vis.set(e.target, e.isIntersecting));
+      sticky.classList.toggle('is-on', !vis.get(heroCta) && !vis.get(finalCta));
+    });
+    stickyIo.observe(heroCta);
+    stickyIo.observe(finalCta);
+  } else {
+    $app.querySelectorAll('.lp-reveal').forEach((el) => el.classList.add('is-in'));
+  }
 }
 
 // o "como instalar" só aparece depois de tocar em Baixar, numa folha curta
